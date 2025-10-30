@@ -20,6 +20,8 @@ Humacheck is an Angular application designed to validate and verify library hold
 
 ### Installation
 
+**You need the Cloud App Command Line Interface (CLI): see here on the [Developers Network](https://developers.exlibrisgroup.com/cloudapps/docs/cli/)**
+
 1. Clone the repository:
 
 ```bash
@@ -36,7 +38,7 @@ npm install
 3. Run the development server:
 
 ```bash
-ng serve
+eca start
 ```
 
 Open your browser at `http://localhost:4200/`.
@@ -95,6 +97,8 @@ Humacheck est une application Angular destinée à valider et contrôler les cod
 
 ### Installation
 
+**Vous devez avoir le Cloud App Command Line Interface (CLI): voir sur le [Developers Network](https://developers.exlibrisgroup.com/cloudapps/docs/cli/)**
+
 1. Cloner le dépôt :
 
 ```bash
@@ -111,7 +115,7 @@ npm install
 3. Lancer le serveur de développement :
 
 ```bash
-ng serve
+eca start
 ```
 
 Ouvrez votre navigateur à l’adresse `http://localhost:4200/`.
