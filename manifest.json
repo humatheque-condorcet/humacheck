@@ -1,0 +1,12 @@
+{
+   "id": "humacheck",
+   "title": "Humacheck",
+   "subtitle": "Checking call number",
+   "author": "Jérôme Chiavassa-Szenberg",
+   "description": "Humacheck",
+   "contentSecurity": {
+      "connectSrc": [
+         "http://localhost:3000"
+      ]
+   }
+}
