@@ -2,7 +2,7 @@ import { Component, OnDestroy, OnInit } from '@angular/core';
 import { MatRadioChange } from '@angular/material/radio';
 import { ExtractResult } from '../types/extract-result';
 import { Resource } from '../types/resource';
-import { LotsService } from './lots.service';
+import { ResourcesService } from './resources.service';
 import { EntityExtended } from '../types/entity-extended';
 import {
   AlertService,
@@ -37,7 +37,7 @@ export class MainComponent implements OnInit, OnDestroy {
     private eventsService: CloudAppEventsService,
     private alert: AlertService,
     private translate: TranslateService,
-    private lotsService: LotsService
+    private resourcesService: ResourcesService
   ) {
     this.entities$ = this.eventsService.entities$.pipe(
       tap(() => this.clear())
@@ -118,16 +118,16 @@ export class MainComponent implements OnInit, OnDestroy {
 
     try {  
       const call_number = this.extractAndAnalyzeSubfieldH(requestBody)
-      return this.lotsService.get_by_code(call_number.mainPart, call_number.typeValue)
+      return this.resourcesService.get_by_code(call_number.mainPart, call_number.typeValue)
         .pipe(finalize(() => this.loading = false))
         .subscribe({
           next: (result: Resource) => {
-            this.alert.success(`Le lot ${call_number.mainPart} est valide dans Plac !`)
+            this.alert.success(`Le ${call_number.typeValue} ${call_number.mainPart} est valide dans Plac !`)
             this.foundResource = result
             this.foundResource.type = call_number.typeValue
           },
           error: (e: RestErrorResponse) => {
-            this.alert.error(`Le lot ${call_number.mainPart} est invalide dans Plac !`)
+            this.alert.error(`Le ${call_number.typeValue} ${call_number.mainPart} est invalide dans Plac !`)
             console.error(e);
           }
         })

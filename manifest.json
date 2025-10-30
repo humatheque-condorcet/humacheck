@@ -3,7 +3,11 @@
    "title": "Humacheck",
    "subtitle": "Checking call number",
    "author": "Jérôme Chiavassa-Szenberg",
-   "description": "Humacheck",
+   "description": "Checks call number format and then its validity in Plac",
+   "fullscreen": {
+      "allow": false,
+      "open": false
+   },
    "contentSecurity": {
       "connectSrc": [
          "http://localhost:3000"
