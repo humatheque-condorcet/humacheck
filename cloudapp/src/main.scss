@@ -8,4 +8,10 @@
 
 @mixin global-styles {
     /* Add global styles here */
+    .text-error {
+    border: red solid 2px;
+    color:red;
+    padding: 5px;
+    font-weight: bolder;
+  }
 }

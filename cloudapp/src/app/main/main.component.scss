@@ -4,6 +4,17 @@
   margin: 15px 0;
 }
 
+.holding-radio {
+  display: flex;
+  align-items: flex-start;  // aligne le radio bouton en haut du contenu
+  margin-bottom: 12px;      // espace entre chaque bouton
+
+  // si le texte est long, on permet le retour à la ligne
+  .mat-radio-label-content {
+    white-space: normal;
+  }
+}
+
 textarea {
   padding: 2px;
   border-width: 1px;

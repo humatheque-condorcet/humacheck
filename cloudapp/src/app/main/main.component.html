@@ -1,72 +1,78 @@
-<div *ngIf="entityExtended$ | async as entities">
-  <ng-container *ngIf="entities.length > 0; then entitylist; else noentities"></ng-container>
-  <ng-template #noentities>
-    <h1>Bienvenue sur l'app Humacheck !</h1>
-    <p>Cette application vous permet :</p>
-    <ul>
-      <li>De contrôler la valider forme d'une code lot ou corpus</li>
-      <li>De contrôler que le code du lot ou du corpus choisi est bien valide dans Plac</li>
-    </ul>
-    <div class="highlight"><b>Attention !</b> Cette application fonctionne sur les holdings et dans l'éditeur de métadonnées uniquement</div>
-  </ng-template>
+@if (holdings.length > 0) {
+  <div *ngIf="entityExtended$ | async as entities">
+    <ng-container *ngIf="entities.length > 0; then entitylist; else noentities"></ng-container>
+    <ng-template #noentities>
+      <h1>Bienvenue sur l'app Humacheck !</h1>
+      <p>Cette application vous permet :</p>
+      <ul>
+        <li>De contrôler la valider forme d'une code lot ou corpus</li>
+        <li>De contrôler que le code du lot ou du corpus choisi est bien valide dans Plac</li>
+      </ul>
+      <div class="highlight"><b>Attention !</b> Cette application fonctionne sur les holdings et dans l'éditeur de métadonnées uniquement</div>
+    </ng-template>
 
-  <ng-template #entitylist>
+    <ng-template #entitylist>
 
-    <div class="eca-actions">
-      <button mat-flat-button color="secondary" (click)="clear()" [disabled]="!selectedEntity">Clear</button>
-      <button mat-flat-button color="primary" (click)="check(apiResultArea.value)"
-        [disabled]="!apiResult || loading">Check
-      </button>
-    </div>
-    
-    <h1>Holdings</h1>
+      <div class="eca-actions">
+        <button mat-flat-button color="secondary" (click)="clear()" [disabled]="!selectedEntity">Liste des holdings</button>
+        <button mat-flat-button color="primary" (click)="check(holding)"
+          [disabled]="!holding || loading">Check
+        </button>
+      </div>
+      
+      <h1>{{ selectedEntity ? 'Holding' : 'Holdings' }}</h1>
 
-    <mat-card *ngIf="foundResource">
-      <mat-card-header>
-        <mat-card-title>Information sur le {{ foundResource.type }}</mat-card-title>
-      </mat-card-header>
-      <mat-card-content>
-        <h2>Ce {{ foundResource.type }} est valide dans Plac 
-          <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="blue" class="bi bi-hand-thumbs-up-fill" viewBox="0 0 16 16">
-            <path d="M6.956 1.745C7.021.81 7.908.087 8.864.325l.261.066c.463.116.874.456 1.012.965.22.816.533 2.511.062 4.51a10 10 0 0 1 .443-.051c.713-.065 1.669-.072 2.516.21.518.173.994.681 1.2 1.273.184.532.16 1.162-.234 1.733q.086.18.138.363c.077.27.113.567.113.856s-.036.586-.113.856c-.039.135-.09.273-.16.404.169.387.107.819-.003 1.148a3.2 3.2 0 0 1-.488.901c.054.152.076.312.076.465 0 .305-.089.625-.253.912C13.1 15.522 12.437 16 11.5 16H8c-.605 0-1.07-.081-1.466-.218a4.8 4.8 0 0 1-.97-.484l-.048-.03c-.504-.307-.999-.609-2.068-.722C2.682 14.464 2 13.846 2 13V9c0-.85.685-1.432 1.357-1.615.849-.232 1.574-.787 2.132-1.41.56-.627.914-1.28 1.039-1.639.199-.575.356-1.539.428-2.59z"/>
-          </svg>
-        </h2>
-        <p><b>Code :</b> {{ foundResource.code }} 
-        <p><b>Intitulé :</b> {{ foundResource.label }}
-        <p><b>Description :</b> {{ foundResource.description || "-" }}
-        <p><b>Commentaire :</b> {{ foundResource.comments || "-" }}
-        <p><b>Nombre de titres :</b> {{ foundResource.nb_titles }} 
-        <p><b>Nombre d'exemplaires :</b> {{ foundResource.nb_items }}
-      </mat-card-content>
-    </mat-card>
-    
-    <mat-card [style.display]="apiResult ? '' : 'none'">
-      <mat-card-header>
-        <mat-card-title>Notice au format JSON</mat-card-title>
-      </mat-card-header>
-      <mat-card-content>
-        <textarea #apiResultArea [value]="apiResult | json"></textarea>
-      </mat-card-content>
-    </mat-card>
-    
-    <mat-card [style.display]="selectedEntity ? '' : 'none'">
-      <mat-card-header>
-        <mat-card-title>Informations d'appel API</mat-card-title>
-      </mat-card-header>
-      <mat-card-content>
-        <pre>{{selectedEntity | json}}</pre>
-      </mat-card-content>
-    </mat-card>
-    
-    <label id="entities-radio-group-label">Choisir une holding</label>
-    <mat-radio-group aria-labelledby="entities-radio-group-label" class="entities-radio-group"
-      [(ngModel)]="selectedEntity" (change)="entitySelected($event)">
-      <mat-radio-button *ngFor="let entity of entities" [value]="entity">
-        {{entity.description}} — {{entity.callNumber}}
-      </mat-radio-button>
-    </mat-radio-group>
-  </ng-template>
-</div>
+      @if (foundResource) {
+        <mat-card *ngIf="foundResource">
+          <mat-card-header>
+            <mat-card-title>Information sur le {{ foundResource.type }}</mat-card-title>
+          </mat-card-header>
+          <mat-card-content>
+            <h2>Ce {{ foundResource.type }} est valide dans Plac 
+              <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="blue" class="bi bi-hand-thumbs-up-fill" viewBox="0 0 16 16">
+                <path d="M6.956 1.745C7.021.81 7.908.087 8.864.325l.261.066c.463.116.874.456 1.012.965.22.816.533 2.511.062 4.51a10 10 0 0 1 .443-.051c.713-.065 1.669-.072 2.516.21.518.173.994.681 1.2 1.273.184.532.16 1.162-.234 1.733q.086.18.138.363c.077.27.113.567.113.856s-.036.586-.113.856c-.039.135-.09.273-.16.404.169.387.107.819-.003 1.148a3.2 3.2 0 0 1-.488.901c.054.152.076.312.076.465 0 .305-.089.625-.253.912C13.1 15.522 12.437 16 11.5 16H8c-.605 0-1.07-.081-1.466-.218a4.8 4.8 0 0 1-.97-.484l-.048-.03c-.504-.307-.999-.609-2.068-.722C2.682 14.464 2 13.846 2 13V9c0-.85.685-1.432 1.357-1.615.849-.232 1.574-.787 2.132-1.41.56-.627.914-1.28 1.039-1.639.199-.575.356-1.539.428-2.59z"/>
+              </svg>
+            </h2>
+            <p><b>Code :</b> {{ foundResource.code }} 
+            <p><b>Intitulé :</b> {{ foundResource.label }}
+            <p><b>Description :</b> {{ foundResource.description || "-" }}
+            <p><b>Commentaire :</b> {{ foundResource.comments || "-" }}
+            <p><b>Nombre de titres :</b> {{ foundResource.nb_titles }} 
+            <p><b>Nombre d'exemplaires :</b> {{ foundResource.nb_items }}
+          </mat-card-content>
+        </mat-card>
+      }
+      
+      @if (selectedEntity) {
+        <mat-card [style.display]="selectedEntity ? '' : 'none'">
+          <mat-card-header>
+            <mat-card-title>Informations sur la holding sélectionnée</mat-card-title>
+          </mat-card-header>
+          <mat-card-content>
+            <p><b>Titre : </b>{{ holding!.title }}</p>
+            <p><b>Auteur : </b>{{ holding!.author }}</p>
+            <p><b>Code de localisation : </b>{{ holding!.location }}</p>
+            <p><b>Cote : </b>{{ holding!.call_number_value }}</p>
+            <p><b>Type de ressource :  </b>{{ holding!.call_number_type }}</p>
+          </mat-card-content>
+        </mat-card>
+      }
+      
+      @if (!holding) {
+        <label id="holdings-radio-group-label" class="holding-radio">Choisir une holding</label>
+        <mat-radio-group aria-labelledby="holdings-radio-group-label"
+                        [(ngModel)]="selectedEntity"
+                        (change)="entitySelected($event)">
+          <mat-radio-button *ngFor="let h of holdings" [value]="h" class="holding-radio">
+            {{ h.title | truncate:25 }} — {{ h.author | truncate:15 }} - {{ h.call_number_value}}
+          </mat-radio-button>
+        </mat-radio-group>
+      }
+    </ng-template>
+  </div>
+} @else {
+  <p class="text-error">Aucune holding détectée</p>
+}
 <div class="loading-shade" *ngIf="loading">
   <mat-spinner diameter="50"></mat-spinner>
 </div>

@@ -9,20 +9,27 @@ import {
   CloudAppEventsService,
   CloudAppRestService,
   Entity,
+  EntityType,
   HttpMethod,
+  PageInfo,
   Request,
   RestErrorResponse
 } from '@exlibris/exl-cloudapp-angular-lib';
 import { TranslateService } from '@ngx-translate/core';
-import { forkJoin, Observable, of } from 'rxjs';
+import { forkJoin, Observable, of, Subscription } from 'rxjs';
 import { finalize, switchMap, tap, map, catchError } from 'rxjs/operators';
+import { Bib, BibUtils, Holding } from './bib-utils';
 
 @Component({
-  selector: 'app-main',
   templateUrl: './main.component.html',
   styleUrls: ['./main.component.scss']
 })
 export class MainComponent implements OnInit, OnDestroy {
+
+  bib: Bib | null = null;
+  holding: Holding | null = null;
+  holdings: Holding[] = [];
+  pageLoad$!: Subscription;
 
   loading = false;
   selectedEntity: Entity | null = null;
@@ -37,7 +44,8 @@ export class MainComponent implements OnInit, OnDestroy {
     private eventsService: CloudAppEventsService,
     private alert: AlertService,
     private translate: TranslateService,
-    private resourcesService: ResourcesService
+    private resourcesService: ResourcesService,
+    private bibUtils: BibUtils
   ) {
     this.entities$ = this.eventsService.entities$.pipe(
       tap(() => this.clear())
@@ -61,25 +69,96 @@ export class MainComponent implements OnInit, OnDestroy {
   }
 
   ngOnInit() {
+    // Détection de la langue utilisateur
+    this.eventsService.getInitData().subscribe(data => {
+      this.translate.use(data.lang);
+    });
+
+    this.loading = true;
+
+    // Détection de toutes les holdings au chargement de la page
+    this.pageLoad$ = this.eventsService.onPageLoad((pageInfo: PageInfo) => {
+      const entities = (pageInfo.entities || []).filter(e => [EntityType.HOLDING].includes(e.type));
+      if (entities.length === 0) {
+        console.warn("Aucune holding détectée");
+        this.holdings = [];
+        this.holding = null;
+        return;
+      }
+
+      // Pour chaque holding trouvée, on essaye d'obtenir des informations
+      // complémentaires
+      const holdingObservables = entities.map(entity =>
+        this.bibUtils.getHolding(entity.link).pipe(
+          switchMap(holding => {
+            if (!holding.holding_id) return of(null);
+
+            // Le call number 
+            holding.call_number_value = this.extractRawSubfieldH(holding); 
+
+            // La localisation
+            holding.location = this.extractRawSubfieldC(holding);
+
+            // Le lien pour l'appel API vers la holding
+            holding.link = entity.link;
+
+            // Le MMS ID de rattachement de la holding
+            holding.mms_id = entity.link.split('/')[2];
+            
+            try {
+              // On essaye de décomposer le call number pour avoir le lot et l'index dans le lot
+              const extract = this.analyzeCallNumber(holding.call_number_value)
+
+              holding.call_number_prefix = extract.mainPart;
+              holding.call_number_type= extract.typeValue;
+            } catch (e) {
+              console.error(e);
+              holding.call_number_prefix = ""
+              holding.call_number_type = ""
+            } 
+
+            // On retrouve le titre et l'auteur du titre de rattachement
+            return this.bibUtils.getBib(holding.mms_id).pipe(
+              map(bib => {
+                holding.title = bib.title;
+                holding.author = bib.author;
+                return holding;
+              })
+            );
+          }),
+          catchError(err => {
+            console.error(`Erreur pour ${entity.link}`, err);
+            return of(null);
+          })
+        )
+      );
+
+      // forkJoin attend que toutes les requêtes async terminent
+      forkJoin(holdingObservables).subscribe(results => {
+        this.holdings = results.filter(h => h != null) as Holding[];
+        this.loading = false;
+        if (this.holdings.length === 0) {
+          console.warn("Aucune holding valide détectée");
+        } else {
+          console.log("Holdings détectées :", this.holdings);
+        }
+      });
+    });
   }
+
 
   ngOnDestroy(): void {
   }
 
   entitySelected(event: MatRadioChange) {
-    console.dir(event.value);
-    const value = event.value as Entity;
-    this.loading = true;
-    this.restService.call<any>(value.link)
-      .pipe(finalize(() => this.loading = false))
-      .subscribe({
-        next: result => { this.apiResult = result ; console.log(result) ;},
-        error: error => this.alert.error('Failed to retrieve entity: ' + error.message)
-      });
+    this.holding = event.value as Holding;
+    this.loading = false;
+    this.apiResult = this.holding
   }
 
   clear() {
     this.apiResult = null;
+    this.holding = null;
     this.foundResource = null;
     this.selectedEntity = null;
   }
@@ -111,7 +190,8 @@ export class MainComponent implements OnInit, OnDestroy {
   }
 
   check(value: any) {
-    const requestBody = this.tryParseJson(value)
+    console.log(value)
+    const requestBody = this.tryParseJson(JSON.stringify(value))
     if (!requestBody) return this.alert.error('Failed to parse json');
     this.loading = true
     this.foundResource = null
@@ -151,88 +231,94 @@ export class MainComponent implements OnInit, OnDestroy {
     return undefined;
   }
 
+  /**
+   * Version simple : utile pour affichage brut
+   */
   private extractRawSubfieldH(data: any): string {
-    let mainPart: string | null = null;
-    let typeValue: string | null = null;
-    
-    const xml = data.anies?.[0];
-
-    if (!xml) {
-      console.error("extractSubfieldH: aucun XML trouvé dans data.anies");
-      throw new Error("Impossible d'extraire le subfield h (XML absent)");
+    try {
+      return this.extractSubfield(data, "h");
+    } catch (e) {
+      console.error(e);
+      return "";
     }
-
-    const parser = new DOMParser();
-    const doc = parser.parseFromString(xml, "application/xml");
-
-    const node = doc.querySelector('subfield[code="h"]');
-
-    if (!node?.textContent) {
-      console.error("extractSubfieldH: aucun subfield code='h' trouvé dans le XML", xml);
-      return "Pas de cote trouvée"
-    }
-
-    // Normalisation de la chaîne
-    const cleaned = node.textContent
-      .replace(/\u00A0/g, " ")   // remplace les espaces insécables
-      .replace(/\s+/g, " ")      // réduit les espaces multiples
-      .trim();
-
-    return cleaned;
   }
 
+  /**
+   * Version simple : utile pour affichage brut
+   */
+  private extractRawSubfieldC(data: any): string {
+    try {
+      return this.extractSubfield(data, "c");
+    } catch (e) {
+      console.error(e);
+      return "";
+    }
+  }
+
+  /**
+   * Analyse complète : retourne { fullValue, mainPart, typeValue }
+   */
   private extractAndAnalyzeSubfieldH(data: any): ExtractResult {
-    let mainPart: string | null = null;
-    let typeValue: string | null = null;
-    
+    const cleaned = this.extractSubfield(data, "h");
+    return this.analyzeCallNumber(cleaned);
+  }
+
+  /**
+   * Extrait la valeur d'un sous-champ donné du XML, nettoie les espaces et retourne la chaîne brute.
+   * Lève une erreur si le subfield est absent.
+   * 
+   * @param data Objet contenant le XML
+   * @param code Code du subfield à extraire (ex: 'h', 'a', etc.)
+   */
+  private extractSubfield(data: any, code: string): string {
     const xml = data.anies?.[0];
 
     if (!xml) {
-      console.error("extractSubfieldH: aucun XML trouvé dans data.anies");
-      throw new Error("Impossible d'extraire le subfield h (XML absent)");
+      console.error(`extractSubfield: aucun XML trouvé dans data.anies`);
+      throw new Error(`Impossible d'extraire le subfield ${code} (XML absent)`);
     }
 
-    const parser = new DOMParser();
-    const doc = parser.parseFromString(xml, "application/xml");
-
-    const node = doc.querySelector('subfield[code="h"]');
+    const doc = new DOMParser().parseFromString(xml, "application/xml");
+    const node = doc.querySelector(`subfield[code="${code}"]`);
 
     if (!node?.textContent) {
-      console.error("extractSubfieldH: aucun subfield code='h' trouvé dans le XML", xml);
-      throw new Error("Impossible d'extraire le subfield h (élément absent)");
+      console.error(`extractSubfield: subfield ${code} absent dans le XML`);
+      throw new Error(`Impossible d'extraire le subfield ${code} (élément manquant)`);
     }
 
-    // Normalisation de la chaîne
-    const cleaned = node.textContent
-      .replace(/\u00A0/g, " ")   // remplace les espaces insécables
-      .replace(/\s+/g, " ")      // réduit les espaces multiples
+    return node.textContent
+      .replace(/\u00A0/g, " ")  // remplace les espaces insécables
+      .replace(/\s+/g, " ")     // réduit les espaces multiples
       .trim();
+  }
 
-    // Patterns avec capture pour retirer la partie finale
-    const pattern1 = /^([A-Z][0-9][A-Za-z0-9] [0-9]{3}) [A-Z0-9]{3}$/ // Pour les lots
-    const pattern2 = /^(C\s[123][A-Z0-9_\-]{0,7}[a-z]?|D\s[A-Z0-9_\-]{0,6}[a-z]?)\s[A-Z0-9]{1,3}$/ // Pour les corpus
+
+  /**
+   * Analyse une cote déjà nettoyée (sans dépendre du XML MARC).
+   */
+  private analyzeCallNumber(cleaned: string): ExtractResult {
+    const pattern1 = /^([A-Z][0-9][A-Za-z0-9] [0-9]{3}) [A-Z0-9]{3}$/;             // lots
+    const pattern2 = /^(C\s[123][A-Z0-9_\-]{0,7}[a-z]?|D\s[A-Z0-9_\-]{0,6}[a-z]?)\s[A-Z0-9]{1,3}$/; // corpus
 
     const match1 = cleaned.match(pattern1);
     const match2 = cleaned.match(pattern2);
 
     if (match1) {
-      mainPart = match1[1]; // groupe capturant sans le suffixe final
-      typeValue = "lot";
-    } else if (match2) {
-      // pour pattern2, on enlève le suffixe final via replace
-      mainPart = cleaned.replace(/\s[A-Z0-9]{1,3}$/, '');
-      typeValue = "corpus";
-    } else {
-      console.error(
-        `extractSubfieldH: valeur extraite invalide pour subfield h -> "${cleaned}".`,
-        {
-          cleaned,
-          originalXml: xml,
-          expectedPatterns: [pattern1.toString(), pattern2.toString()]
-        }
-      );
-      throw new Error(`La valeur '${cleaned}' n'est pas une forme de cote autorisée.`);
+      return {
+        fullValue: cleaned,
+        mainPart: match1[1],
+        typeValue: "lot"
+      };
     }
-    return { fullValue: cleaned, mainPart, typeValue };
+
+    if (match2) {
+      return {
+        fullValue: cleaned,
+        mainPart: cleaned.replace(/\s[A-Z0-9]{1,3}$/, ''),
+        typeValue: "corpus"
+      };
+    }
+
+    throw new Error(`La valeur '${cleaned}' n'est pas une forme de cote autorisée.`);
   }
 }
