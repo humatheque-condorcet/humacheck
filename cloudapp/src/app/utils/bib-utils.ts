@@ -1,28 +1,8 @@
 import { Injectable } from "@angular/core";
 import { CloudAppRestService, HttpMethod } from "@exlibris/exl-cloudapp-angular-lib";
 import { Observable } from "rxjs";
-
-export interface Bib {
-  link: string,
-  mms_id: string;
-  title: string;
-  author: string;
-  record_format: string;
-  anies: any;
-}
-
-export interface Holding {
-  mms_id: string;
-  holding_id: string;
-  anies: any;
-  link: string;
-  title: string;
-  author: string;
-  call_number_value: string;
-  call_number_prefix: string;
-  call_number_type: string;
-  location: string;
-}
+import { Bib } from "../types/bib";
+import { Holding } from "../types/holding";
 
 @Injectable({
   providedIn: 'root'  

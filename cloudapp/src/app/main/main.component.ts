@@ -1,24 +1,16 @@
 import { Component, OnDestroy, OnInit } from '@angular/core';
 import { MatRadioChange } from '@angular/material/radio';
+import { AlertService, CloudAppEventsService, CloudAppRestService, Entity, EntityType, HttpMethod, PageInfo, Request, RestErrorResponse } from '@exlibris/exl-cloudapp-angular-lib';
+import { TranslateService } from '@ngx-translate/core';
+import { forkJoin, Observable, of, Subscription } from 'rxjs';
+import { finalize, switchMap, tap, map, catchError } from 'rxjs/operators';
+import { BibUtils } from '../utils/bib-utils';
+import { Bib } from '../types/bib';
+import { Holding } from '../types/holding';
 import { ExtractResult } from '../types/extract-result';
 import { Resource } from '../types/resource';
 import { ResourcesService } from './resources.service';
 import { EntityExtended } from '../types/entity-extended';
-import {
-  AlertService,
-  CloudAppEventsService,
-  CloudAppRestService,
-  Entity,
-  EntityType,
-  HttpMethod,
-  PageInfo,
-  Request,
-  RestErrorResponse
-} from '@exlibris/exl-cloudapp-angular-lib';
-import { TranslateService } from '@ngx-translate/core';
-import { forkJoin, Observable, of, Subscription } from 'rxjs';
-import { finalize, switchMap, tap, map, catchError } from 'rxjs/operators';
-import { Bib, BibUtils, Holding } from './bib-utils';
 
 @Component({
   templateUrl: './main.component.html',
@@ -83,6 +75,7 @@ export class MainComponent implements OnInit, OnDestroy {
         console.warn("Aucune holding détectée");
         this.holdings = [];
         this.holding = null;
+        this.loading = false;
         return;
       }
 
@@ -165,7 +158,7 @@ export class MainComponent implements OnInit, OnDestroy {
 
   update(value: any) {
     const requestBody = this.tryParseJson(value)
-    if (!requestBody) return this.alert.error('Failed to parse json');
+    if (!requestBody) return this.alert.error('Failed to parse json', { autoClose: true } );
 
     this.loading = true;
     let request: Request = {
@@ -183,7 +176,7 @@ export class MainComponent implements OnInit, OnDestroy {
           );
         },
         error: (e: RestErrorResponse) => {
-          this.alert.error('Failed to update data: ' + e.message);
+          this.alert.error('Failed to update data: ' + e.message, { autoClose: true } );
           console.error(e);
         }
       });
@@ -192,7 +185,7 @@ export class MainComponent implements OnInit, OnDestroy {
   check(value: any) {
     console.log(value)
     const requestBody = this.tryParseJson(JSON.stringify(value))
-    if (!requestBody) return this.alert.error('Failed to parse json');
+    if (!requestBody) return this.alert.error('Failed to parse json', { autoClose: true } );
     this.loading = true
     this.foundResource = null
 
@@ -207,13 +200,13 @@ export class MainComponent implements OnInit, OnDestroy {
             this.foundResource.type = call_number.typeValue
           },
           error: (e: RestErrorResponse) => {
-            this.alert.error(`Le ${call_number.typeValue} ${call_number.mainPart} est invalide dans Plac !`)
+            this.alert.error(`Le ${call_number.typeValue} ${call_number.mainPart} est invalide dans Plac !`, { autoClose: true })
             console.error(e);
           }
         })
     } catch (error: any) {
       this.loading = false;
-      this.alert.error(`La cote est invalide : ${error.message}`);
+      this.alert.error(`La cote est invalide : ${error.message}`, { autoClose: true } );
       console.error(error);
     }
   }
@@ -232,7 +225,7 @@ export class MainComponent implements OnInit, OnDestroy {
   }
 
   /**
-   * Version simple : utile pour affichage brut
+   * Extraire la valeur du sous-champ 852$h d'une holding
    */
   private extractRawSubfieldH(data: any): string {
     try {
@@ -244,7 +237,7 @@ export class MainComponent implements OnInit, OnDestroy {
   }
 
   /**
-   * Version simple : utile pour affichage brut
+   * Extraire la valeur du sous-champ 852$c d'une holding
    */
   private extractRawSubfieldC(data: any): string {
     try {
@@ -256,7 +249,8 @@ export class MainComponent implements OnInit, OnDestroy {
   }
 
   /**
-   * Analyse complète : retourne { fullValue, mainPart, typeValue }
+   * Lire la valeur du sous-champ 852$h d'une holding et en 
+   * extraire aussi la valeur du lot (ou corpus) { fullValue, mainPart, typeValue }
    */
   private extractAndAnalyzeSubfieldH(data: any): ExtractResult {
     const cleaned = this.extractSubfield(data, "h");
@@ -264,7 +258,8 @@ export class MainComponent implements OnInit, OnDestroy {
   }
 
   /**
-   * Extrait la valeur d'un sous-champ donné du XML, nettoie les espaces et retourne la chaîne brute.
+   * Extraire la valeur d'un sous-champ donné du XML contenu dans un subfield d'une 852 holding, 
+   * nettoie les espaces et retourne la chaîne brute.
    * Lève une erreur si le subfield est absent.
    * 
    * @param data Objet contenant le XML
@@ -294,7 +289,7 @@ export class MainComponent implements OnInit, OnDestroy {
 
 
   /**
-   * Analyse une cote déjà nettoyée (sans dépendre du XML MARC).
+   * Analyser une cote déjà nettoyée pour en extraire un code de lot ou de corpus
    */
   private analyzeCallNumber(cleaned: string): ExtractResult {
     const pattern1 = /^([A-Z][0-9][A-Za-z0-9] [0-9]{3}) [A-Z0-9]{3}$/;             // lots
