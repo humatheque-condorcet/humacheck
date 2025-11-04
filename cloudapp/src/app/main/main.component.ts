@@ -1,12 +1,14 @@
 import { Component, OnDestroy, OnInit } from '@angular/core';
 import { MatRadioChange } from '@angular/material/radio';
-import { AlertService, CloudAppEventsService, CloudAppRestService, Entity, EntityType, HttpMethod, PageInfo, Request, RestErrorResponse } from '@exlibris/exl-cloudapp-angular-lib';
+import { AlertService, CloudAppEventsService, CloudAppRestService, Entity, EntityType, HttpMethod, PageInfo, RestErrorResponse } from '@exlibris/exl-cloudapp-angular-lib';
 import { TranslateService } from '@ngx-translate/core';
 import { forkJoin, Observable, of, Subscription } from 'rxjs';
-import { finalize, switchMap, tap, map, catchError } from 'rxjs/operators';
+import { finalize, switchMap, map, catchError, tap } from 'rxjs/operators';
+import { FormGroup, FormBuilder, Validators, AbstractControl } from '@angular/forms';
 import { BibUtils } from '../utils/bib-utils';
 import { Bib } from '../types/bib';
 import { Holding } from '../types/holding';
+import { Location } from '../types/location';
 import { ExtractResult } from '../types/extract-result';
 import { Resource } from '../types/resource';
 import { ResourcesService } from './resources.service';
@@ -19,19 +21,25 @@ import { EntityExtended } from '../types/entity-extended';
 export class MainComponent implements OnInit, OnDestroy {
 
   bib: Bib | null = null;
-  holding: Holding | null = null;
-  holdings: Holding[] = [];
-  pageLoad$!: Subscription;
-
-  loading = false;
-  selectedEntity: Entity | null = null;
   foundResource: Resource | null = null;
+  holdings: Holding[] = [];
+  selectedHolding: Holding | null = null;
+  
   apiResult: any;
 
-  entities$: Observable<Entity[]>;
-  entityExtended$: Observable<EntityExtended[]>;
+  pageLoad$!: Subscription;
+  loading = false;
+  
+  form!: FormGroup;
+  form_display: boolean = false;
+
+  //entities$: Observable<Entity[]>;
+  //entityExtended$: Observable<EntityExtended[]>;
+  locations: Location[] = [];
+  loadingLocations: boolean = true;
 
   constructor(
+    private fb: FormBuilder,
     private restService: CloudAppRestService,
     private eventsService: CloudAppEventsService,
     private alert: AlertService,
@@ -39,25 +47,7 @@ export class MainComponent implements OnInit, OnDestroy {
     private resourcesService: ResourcesService,
     private bibUtils: BibUtils
   ) {
-    this.entities$ = this.eventsService.entities$.pipe(
-      tap(() => this.clear())
-    );
-    this.entityExtended$ = this.entities$.pipe(
-    switchMap(entities => {
-      return forkJoin(
-        entities.map(entity =>
-          this.restService.call<any>(entity.link).pipe(
-            map(apiResult => ({
-              ...entity,
-              callNumber: this.extractRawSubfieldH(apiResult)
-            } as EntityExtended)),
-            catchError(() => of({ ...entity, callNumber: null } as EntityExtended))
-          )
-        )
-      );
-    })
-  );
-
+      this.clear();
   }
 
   ngOnInit() {
@@ -66,7 +56,11 @@ export class MainComponent implements OnInit, OnDestroy {
       this.translate.use(data.lang);
     });
 
+    // Démarrage du spinner de loading
     this.loading = true;
+
+    // Préparer la liste des localisations possibles
+    this.loadLocations();
 
     // Détection de toutes les holdings au chargement de la page
     this.pageLoad$ = this.eventsService.onPageLoad((pageInfo: PageInfo) => {
@@ -74,8 +68,8 @@ export class MainComponent implements OnInit, OnDestroy {
       if (entities.length === 0) {
         console.warn("Aucune holding détectée");
         this.holdings = [];
-        this.holding = null;
-        this.loading = false;
+        this.selectedHolding = null;
+        this.loading = false; // arrêt du spinner
         return;
       }
 
@@ -139,89 +133,114 @@ export class MainComponent implements OnInit, OnDestroy {
     });
   }
 
-
   ngOnDestroy(): void {
+    this.pageLoad$.unsubscribe();
   }
 
-  entitySelected(event: MatRadioChange) {
-    this.holding = event.value as Holding;
-    this.loading = false;
-    this.apiResult = this.holding
-  }
-
+  /**
+   * Réinitialisation des variables
+   */
   clear() {
+    this.form_display = false;
     this.apiResult = null;
-    this.holding = null;
     this.foundResource = null;
-    this.selectedEntity = null;
+    this.selectedHolding = null;
   }
 
-  update(value: any) {
-    const requestBody = this.tryParseJson(value)
-    if (!requestBody) return this.alert.error('Failed to parse json', { autoClose: true } );
+  /**
+   * Positionnement des variables lorsqu'une holding est choisie dans la liste des holdings
+   */
+  holdingSelected(event: MatRadioChange) {
+    this.form_display = false;
+    this.selectedHolding = event.value as Holding;
+    this.loading = false;
+    this.apiResult = this.selectedHolding;
+  }
 
+  /**
+   * Affichage du formulaire de modification de la 852 de la holding
+   */
+  to_update_form(value: any){
+    this.foundResource = null;
+    this.form_display = true;
+    this.form = this.fb.group({
+      location: [value.location || '', Validators.required],
+      call_number_value: [value.call_number_value || '', 
+        [ Validators.required, this.callNumberValidator ],
+        [ this.callNumberPlacValidator.bind(this) ]
+      ]
+    });
+
+    // On force le contrôle sur le call_number à se faire si la localisation est changée
+    // Car il faut s'assurer que la cohérence soit conservée.
+    this.form.get('location')?.valueChanges.subscribe(() => {
+      this.form.get('call_number_value')?.updateValueAndValidity();
+    });
+  }
+
+  update(updatedInformation: any) {
+    if (this.form.invalid) {
+      this.alert.error("Formulaire invalide. Vérifiez la cote indiquée.", { autoClose: true });
+      return;
+    }
+    console.log(updatedInformation)
+    
+    console.log(this.selectedHolding)
+
+    if (!updatedInformation) 
+      return this.alert.error("Perte d'information avant l'update !! Prévenez l'administrateur en lui indiquant la holding que vous modifiez et la modification que vous vouliez faire");
+
+    this.updateHoldingXml(this.selectedHolding!, updatedInformation);
+    
     this.loading = true;
-    let request: Request = {
-      url: this.selectedEntity!.link,
-      method: HttpMethod.PUT,
-      requestBody
-    };
-    this.restService.call(request)
+    this.bibUtils.updateHolding(this.selectedHolding!)
       .pipe(finalize(() => this.loading = false))
       .subscribe({
-        next: result => {
+        next: ( result: Holding) => {
           this.apiResult = result;
           this.eventsService.refreshPage().subscribe(
-            () => this.alert.success('Success!')
+            () => this.alert.success('Holding mise à jour')
           );
         },
         error: (e: RestErrorResponse) => {
-          this.alert.error('Failed to update data: ' + e.message, { autoClose: true } );
+          this.alert.error('Impossible de mettre à jour la holding : ' + e.message, { autoClose: true } );
           console.error(e);
         }
       });
   }
 
-  check(value: any) {
-    console.log(value)
-    const requestBody = this.tryParseJson(JSON.stringify(value))
-    if (!requestBody) return this.alert.error('Failed to parse json', { autoClose: true } );
+  /**
+   * Vérifie la cohérence des informations dans Plac 
+   */
+  check_in_plac(holding: Holding | null) {
+    const requestBody = holding
+    if (!requestBody) return this.alert.error('Holding non transmise !', { autoClose: true } );
     this.loading = true
     this.foundResource = null
 
     try {  
-      const call_number = this.extractAndAnalyzeSubfieldH(requestBody)
-      return this.resourcesService.get_by_code(call_number.mainPart, call_number.typeValue)
+      return this.resourcesService.get_by_code(holding.call_number_prefix, holding.call_number_type)
         .pipe(finalize(() => this.loading = false))
         .subscribe({
           next: (result: Resource) => {
-            this.alert.success(`Le ${call_number.typeValue} ${call_number.mainPart} est valide dans Plac !`)
+            this.alert.success(`Le ${holding.call_number_type} ${holding.call_number_prefix} est valide dans Plac !`)
             this.foundResource = result
-            this.foundResource.type = call_number.typeValue
+            this.foundResource.type = holding.call_number_type
           },
           error: (e: RestErrorResponse) => {
-            this.alert.error(`Le ${call_number.typeValue} ${call_number.mainPart} est invalide dans Plac !`, { autoClose: true })
+            this.alert.error(`Le ${holding.call_number_type} ${holding.call_number_prefix} est invalide dans Plac !`, { autoClose: true })
             console.error(e);
           }
         })
     } catch (error: any) {
       this.loading = false;
-      this.alert.error(`La cote est invalide : ${error.message}`, { autoClose: true } );
+      this.alert.error(`Problème lors de la vérification dans Plac : ${error.message}`, { autoClose: true } );
       console.error(error);
     }
   }
 
   setLang(lang: string) {
     this.translate.use(lang);
-  }
-
-  private tryParseJson(value: string ) {
-    try {
-      return JSON.parse(value);
-    } catch (e) {
-      console.error(e);
-    }
-    return undefined;
   }
 
   /**
@@ -261,9 +280,6 @@ export class MainComponent implements OnInit, OnDestroy {
    * Extraire la valeur d'un sous-champ donné du XML contenu dans un subfield d'une 852 holding, 
    * nettoie les espaces et retourne la chaîne brute.
    * Lève une erreur si le subfield est absent.
-   * 
-   * @param data Objet contenant le XML
-   * @param code Code du subfield à extraire (ex: 'h', 'a', etc.)
    */
   private extractSubfield(data: any, code: string): string {
     const xml = data.anies?.[0];
@@ -287,13 +303,12 @@ export class MainComponent implements OnInit, OnDestroy {
       .trim();
   }
 
-
   /**
    * Analyser une cote déjà nettoyée pour en extraire un code de lot ou de corpus
    */
   private analyzeCallNumber(cleaned: string): ExtractResult {
-    const pattern1 = /^([A-Z][0-9][A-Za-z0-9] [0-9]{3}) [A-Z0-9]{3}$/;             // lots
-    const pattern2 = /^(C\s[123][A-Z0-9_\-]{0,7}[a-z]?|D\s[A-Z0-9_\-]{0,6}[a-z]?)\s[A-Z0-9]{1,3}$/; // corpus
+    const pattern1 = /^([A-H][0-9][A-Za-z0-9] [0-9]{3}) [A-Z0-9]{3,5}$/; // lots
+    const pattern2 = /^(C\s[123][A-Z0-9_\-]{0,7}[a-z]?|D\s[A-Z0-9_\-]{0,6}[a-z]?)\s[A-Z0-9]{1,5}$/; // corpus
 
     const match1 = cleaned.match(pattern1);
     const match2 = cleaned.match(pattern2);
@@ -309,11 +324,153 @@ export class MainComponent implements OnInit, OnDestroy {
     if (match2) {
       return {
         fullValue: cleaned,
-        mainPart: cleaned.replace(/\s[A-Z0-9]{1,3}$/, ''),
+        mainPart: cleaned.replace(/\s[A-Z0-9]{1,5}$/, ''),
         typeValue: "corpus"
       };
     }
 
+    // Si aucun match n'a eu lieu, c'est une erreur de forme !
     throw new Error(`La valeur '${cleaned}' n'est pas une forme de cote autorisée.`);
+  }
+
+  /**
+   * Contrôle sur le call number en synchrone
+   */
+  private callNumberValidator = (control: AbstractControl) => {
+    const value = control.value;
+    if (!value) return null;
+
+    // Premier contrôle : format de la cote
+    try {
+      this.analyzeCallNumber(value);
+    } catch (e) {
+      return { invalidCallNumber: true };
+    }
+
+    // Deuxième contrôle : cohérence de la cote avec la localisation
+    // On récupère le formulaire parent pour lire la localisation
+    const parent = control.parent;
+    if (!parent) return null; // pas de valeur dans le formulaire : on s'arrête
+
+    const locationValue = parent.get('location')?.value?.toString().trim();
+    if (!locationValue) return null;
+
+    // Application de la règle de cohérence : si on a choisi une cote définitive
+    const locationPrefixMatch = locationValue.match(/^([A-H])-./i); // capture la lettre initiale
+    if (locationPrefixMatch) {
+      const expectedPrefix = locationPrefixMatch[1].toUpperCase();
+      const callNumberFirstLetter = value.charAt(0).toUpperCase();
+      if (callNumberFirstLetter !== expectedPrefix) {
+        return { callNumberLocationMismatch: true };
+      }
+    }
+
+    return null; // aucune erreur trouvée
+  };
+
+  /**
+   * Contrôle sur le call number en asynchrone, dans Plac
+   */
+  private callNumberPlacValidator = (control: AbstractControl) => {
+    const value = control.value?.toString().trim();
+    if (!value) return of(null);
+
+    // On tente d'extraire le code (lot ou corpus)
+    let extract;
+    try {
+      extract = this.analyzeCallNumber(value);
+    } catch {
+      // Si déjà invalide au niveau forme, inutile d'interroger Plac
+      return of(null);
+    }
+
+    // Appel réseau → validateur asynchrone
+    return this.resourcesService.get_by_code(extract.mainPart, extract.typeValue).pipe(
+      map(() => null), // OK 
+      catchError(() => of({ 
+        callNumberInvalidInPlac: { 
+          message: `Cote invalide dans Plac : `, 
+          extract 
+        } 
+      }))  // Erreur
+    );
+  };
+
+
+  /**
+   * Chargement des localisations ouvertes possibles dans Alma
+   */ 
+  private loadLocations() {
+    this.loadingLocations = true;
+    this.bibUtils.getLocations().subscribe({
+      next: res => {
+        this.locations = res.location
+        .filter( (loc: any) => loc.type?.value === 'OPEN')
+        .map( (loc: Location) => ({ code: loc.code, name: loc.name }));
+        this.loadingLocations = false;
+
+        // Active le contrôle
+        this.form.get('location')?.enable();
+      },
+      error: err => {
+        console.error('Erreur lors du chargement des locations', err);
+        this.loadingLocations = false;
+      }
+    });
+  }
+
+  /**
+   * Mise à jour de la holding sélectionnée avant de demander à Alma de faire un update
+   * @param holding : la holding sélectionnée
+   * @param value : un objet contenant les valeurs éventuellement modifiée
+   */
+  private updateHoldingXml(holding: Holding, value: { location: string, call_number_value: string }) {
+    if (!holding.anies || !holding.anies[0]) {
+      console.error("Aucun XML dans holding.anies");
+      return;
+    }
+
+    const xmlString = holding.anies[0];
+    const parser = new DOMParser();
+    const doc = parser.parseFromString(xmlString, "application/xml");
+
+    // Récupère le datafield 852
+    const datafield852 = doc.querySelector('datafield[tag="852"]');
+    if (!datafield852) {
+      console.error("Aucun datafield 852 trouvé");
+      return;
+    }
+
+    // Met à jour ou crée le subfield c
+    let subfieldC = datafield852.querySelector('subfield[code="c"]');
+    if (!subfieldC) {
+      subfieldC = doc.createElement('subfield');
+      subfieldC.setAttribute('code', 'c');
+      datafield852.appendChild(subfieldC);
+    }
+    subfieldC.textContent = value.location;
+
+    // Met à jour ou crée le subfield h
+    let subfieldH = datafield852.querySelector('subfield[code="h"]');
+    if (!subfieldH) {
+      subfieldH = doc.createElement('subfield');
+      subfieldH.setAttribute('code', 'h');
+      datafield852.appendChild(subfieldH);
+    }
+    subfieldH.textContent = value.call_number_value;
+
+    // Sérialise de nouveau le XML
+    const serializer = new XMLSerializer();
+    holding.anies[0] = serializer.serializeToString(doc);
+  }
+
+
+  private tryParseJson(value: string ) {
+    try {
+      return JSON.parse(value);
+    } catch (e) {
+      console.error(e);
+    }
+    return undefined;
   }
 }

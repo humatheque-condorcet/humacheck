@@ -8,7 +8,12 @@ import { Holding } from "../types/holding";
   providedIn: 'root'  
 })
 export class BibUtils {
-    constructor(private restService: CloudAppRestService) {}
+  constructor(private restService: CloudAppRestService) {}
+
+  /** Retrieve all possible locations */
+  getLocations(): Observable<any> {
+    return this.restService.call(`/conf/libraries/GED/locations`);
+  }
 
   /** Retrieve a single BIB record */
   getBib (mmsId: string): Observable<Bib> {
@@ -33,14 +38,14 @@ export class BibUtils {
     });
   }
 
-  /** Update a BIB record with the specified MARCXML */
-  updateHolding( bib: Bib ): Observable<Bib> {
+  /** Update a HOLDING record with the specified MARCXML */
+  updateHolding( holding: Holding ): Observable<Holding> {
     return this.restService.call( {
-      url: `/bibs/${bib.mms_id}`,
+      url: holding.link,
       headers: { 
         "Content-Type": "application/xml",
         Accept: "application/json" },
-      requestBody: `<bib>${bib.anies}</bib>`,
+      requestBody: `<holding>${holding.anies}</holding>`,
       method: HttpMethod.PUT
     });
   }    

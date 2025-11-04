@@ -30,7 +30,7 @@ import { TruncatePipe } from './pipes/truncate.pipe'; // ton pipe
     ],
     providers: [
         { provide: APP_INITIALIZER, useFactory: () => () => true, deps: [InitService], multi: true },
-        { provide: MAT_FORM_FIELD_DEFAULT_OPTIONS, useValue: { appearance: 'standard' } },
+        { provide: MAT_FORM_FIELD_DEFAULT_OPTIONS, useValue: { appearance: 'outline' } },
         provideHttpClient(withInterceptorsFromDi())
     ]
 })
