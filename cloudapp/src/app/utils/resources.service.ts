@@ -1,7 +1,7 @@
 import { Injectable } from '@angular/core'
 import { HttpClient, HttpHeaders, HttpParams  } from "@angular/common/http"
-import { catchError, map, Observable, tap, throwError } from "rxjs"
 import { Resource } from '../types/resource'
+import { Observable } from 'rxjs'
 
 /**
  * Provides services for call numbers

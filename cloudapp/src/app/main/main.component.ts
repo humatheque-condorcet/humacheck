@@ -3,7 +3,7 @@ import { MatRadioChange } from '@angular/material/radio';
 import { AlertService, CloudAppEventsService, CloudAppRestService, EntityType, PageInfo, RestErrorResponse } from '@exlibris/exl-cloudapp-angular-lib';
 import { TranslateService } from '@ngx-translate/core';
 import { BehaviorSubject, forkJoin, Observable, of, Subscription } from 'rxjs';
-import { finalize, switchMap, map, catchError, tap, take } from 'rxjs/operators';
+import { finalize, switchMap, map, catchError, tap, take, filter } from 'rxjs/operators';
 import { FormGroup, FormBuilder, Validators, AbstractControl } from '@angular/forms';
 import { BibUtils } from '../utils/bib-utils';
 import { Bib } from '../types/bib';
@@ -11,7 +11,7 @@ import { Holding } from '../types/holding';
 import { Location } from '../types/location';
 import { ExtractResult } from '../types/extract-result';
 import { Resource } from '../types/resource';
-import { ResourcesService } from './resources.service';
+import { ResourcesService } from '../utils/resources.service';
 
 @Component({
   templateUrl: './main.component.html',
@@ -39,6 +39,8 @@ export class MainComponent implements OnInit, OnDestroy {
 
   private holdingsSubject = new BehaviorSubject<Holding[]>([]);
   holdings$ = this.holdingsSubject.asObservable();
+
+  allHoldingsResults: { holding: Holding; result: Resource | null; error: any | null }[] | null = null;
 
   constructor(
     private fb: FormBuilder,
@@ -73,7 +75,7 @@ export class MainComponent implements OnInit, OnDestroy {
         if (!holdings.length) {
           console.warn("Aucune holding valide détectée");
         } else {
-          console.log("Holdings détectées :", holdings);
+          console.log("Holdings détectées");
         }
       });
     });
@@ -91,6 +93,7 @@ export class MainComponent implements OnInit, OnDestroy {
     this.apiResult = null;
     this.foundResource = null;
     this.selectedHolding = null;
+    this.allHoldingsResults = null;
   }
 
   /**
@@ -101,6 +104,7 @@ export class MainComponent implements OnInit, OnDestroy {
     this.selectedHolding = event.value as Holding;
     this.loading = false;
     this.apiResult = this.selectedHolding;
+    this.allHoldingsResults = null;
   }
 
   /**
@@ -109,6 +113,7 @@ export class MainComponent implements OnInit, OnDestroy {
   to_update_form(value: any){
     this.foundResource = null;
     this.form_display = true;
+    this.allHoldingsResults = null;
     this.form = this.fb.group({
       location: [value.location || '', Validators.required],
       call_number_value: [value.call_number_value || '', 
@@ -130,7 +135,7 @@ export class MainComponent implements OnInit, OnDestroy {
    */
   update(updatedInformation: any) {
     if (this.form.invalid) {
-      this.alert.error("Formulaire invalide. Vérifiez la cote indiquée.", { autoClose: true });
+      this.alert.error("Formulaire invalide. Vérifiez la cote indiquée.", { autoClose: true, delay: 7000 });
       return;
     }
 
@@ -155,20 +160,21 @@ export class MainComponent implements OnInit, OnDestroy {
         next: holdings => {
           this.holdingsSubject.next(holdings); // émet la nouvelle liste
           this.alert.success('Holding mise à jour');
+          this.clear();
         },
         error: (e: RestErrorResponse) => {
-          this.alert.error('Impossible de mettre à jour la holding : ' + e.message, { autoClose: true } );
+          this.alert.error('Impossible de mettre à jour la holding : ' + e.message, { autoClose: true, delay: 7000 } );
           console.error(e);
         }
       });
   }
 
   /**
-   * Vérifie la cohérence des informations dans Plac 
+   * Vérifie la cohérence des informations d'une seule holding dans Plac 
    */
-  check_in_plac(holding: Holding | null) {
+  checkInPlac(holding: Holding | null) {
     const requestBody = holding
-    if (!requestBody) return this.alert.error('Holding non transmise !', { autoClose: true } );
+    if (!requestBody) return this.alert.error('Holding non transmise !', { autoClose: true, delay: 7000 } );
     this.loading = true
     this.foundResource = null
 
@@ -182,32 +188,101 @@ export class MainComponent implements OnInit, OnDestroy {
             this.foundResource.type = holding.call_number_type
           },
           error: (e: RestErrorResponse) => {
-            this.alert.error(`Le ${holding.call_number_type} ${holding.call_number_prefix} est invalide dans Plac !`, { autoClose: true })
+            this.alert.error(`La valeur ${holding.call_number_value} utilise un code de lot / corpus invalide dans Plac !`, { autoClose: true, delay: 7000 })
             console.error(e);
           }
         })
     } catch (error: any) {
       this.loading = false;
-      this.alert.error(`Problème lors de la vérification dans Plac : ${error.message}`, { autoClose: true } );
+      this.alert.error(`Problème lors de la vérification dans Plac : ${error.message}`, { autoClose: true, delay: 7000 } );
       console.error(error);
     }
   }
 
+  /**
+   * Vérifie la cohérence des informations de toutes les holdings dans Plac 
+   */
+  checkAllHoldings(holdings: Holding[]) {
+    if (!holdings || !holdings.length) {
+      this.alert.info('Aucune holding à vérifier');
+      return;
+    }
+
+    this.loading = true;
+
+    forkJoin(
+      holdings.map(h => this.checkHoldingInPlac(h))
+    )
+    .pipe(finalize(() => this.loading = false))
+    .subscribe(results => {
+        results.forEach(r => {
+          if (r.result) {
+            console.log(`Holding ${r.holding.call_number_value} valide dans Plac`);
+          } else {
+            console.warn(`Holding ${r.holding.call_number_value} invalide`, r.error);
+          }
+        });
+        // Tu peux stocker les résultats pour l'affichage dans le template
+        this.allHoldingsResults = results;
+        console.log(this.allHoldingsResults);
+    });
+  }
+
+
+  /**
+   * Gestion de la traduction des libellés
+   * @param lang [string] : code de langue
+   * @note inutilisé pour le moment
+   */
   setLang(lang: string) {
     this.translate.use(lang);
+  }
+
+  /**
+   * Vérifie la validité d'une holding dans Plac.
+   *
+   * Cette méthode prend une holding, extrait sa cote (852$h), 
+   * tente de déterminer si elle correspond à un code de lot ou de corpus,
+   * puis interroge le service Plac pour vérifier la validité.
+   *
+   * @param holding {Holding} La holding à vérifier.
+   * @returns {Observable<{ holding: Holding, result: Resource | null, error: any | null }>} 
+   *   Un Observable qui émet un objet contenant :
+   *   - `holding` : la holding analysée
+   *   - `result` : l'objet Resource retourné par Plac si valide, sinon `null`
+   *   - `error` : `null` si pas d'erreur, ou un message / objet d'erreur si la vérification a échoué
+   */
+  private checkHoldingInPlac(holding: Holding): Observable<{ holding: Holding, result: Resource | null, error: any | null }> {
+    const value = holding.call_number_value;
+    if (!value) return of({ holding, result: null, error: 'Valeur manquante' });
+
+    let extract;
+    try {
+      extract = this.analyzeCallNumber(value);
+    } catch {
+      return of({ holding, result: null, error: 'Format invalide' });
+    }
+
+    return this.resourcesService.get_by_code(extract.mainPart, extract.typeValue).pipe(
+      map((res: Resource) => ({ holding, result: res, error: null })),
+      catchError((err: any) => of({ holding, result: null, error: err }))
+    );
   }
 
   /**
    * Charge la liste de toutes les holdings détectables dans la page courante.
    * @returns Observable<Holding[]>
    */
-
   private loadHoldingsFromPage(): Observable<Holding[]> {
     return this.eventsService.entities$.pipe(
       take(1), // on prend juste le snapshot actuel et on arrête : la liste des holdings n'est plus censée bouger pour le moment.
       switchMap(entities => {
         // Je fais du résultat un tableau de holdings
         const holdingEntities = entities.filter(e => e.type === EntityType.HOLDING);
+
+        if (holdingEntities.length === 0) {
+          return of([]);
+        }
 
         // Chacune de ces holdings va être enrichies.
         // forkJoin attend que tous les holdingObservables soient prêtes
@@ -301,8 +376,8 @@ export class MainComponent implements OnInit, OnDestroy {
     const node = doc.querySelector(`subfield[code="${code}"]`);
 
     if (!node?.textContent) {
-      console.error(`extractSubfield: subfield ${code} absent dans le XML`);
-      throw new Error(`Impossible d'extraire le subfield ${code} (élément manquant)`);
+      console.error(`extractSubfield: subfield ${code} absent dans le XML suivant : ${xml}`);
+      throw new Error(`Impossible d'extraire le subfield ${code} dans le XML suivant : ${xml} (élément manquant)`);
     }
 
     return node.textContent
@@ -418,7 +493,7 @@ export class MainComponent implements OnInit, OnDestroy {
         this.loadingLocations = false;
 
         // Active le contrôle
-        this.form.get('location')?.enable();
+        this.form?.get('location')?.enable();
       },
       error: err => {
         console.error('Erreur lors du chargement des locations', err);
