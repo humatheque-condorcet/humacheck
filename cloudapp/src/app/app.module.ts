@@ -9,13 +9,15 @@ import { AlertModule, CloudAppTranslateModule, InitService, MaterialModule } fro
 import { AppRoutingModule } from './app-routing.module';
 import { AppComponent } from './app.component';
 import { MainComponent } from './main/main.component';
-import { TruncatePipe } from './pipes/truncate.pipe'; // ton pipe
+import { TruncatePipe } from './pipes/truncate.pipe'; 
+import { CapitalizePipe } from './pipes/capitalize.pipe'; 
 
 @NgModule({
     declarations: [
         AppComponent,
         MainComponent,
-        TruncatePipe
+        TruncatePipe,
+        CapitalizePipe
     ],
     bootstrap: [AppComponent],
     imports: [

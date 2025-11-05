@@ -25,7 +25,6 @@ export class BibUtils {
     return this.restService.call(`${link}`);
   }
 
-
   /** Update a BIB record with the specified MARCXML */
   updateBib( bib: Bib ): Observable<Bib> {
     return this.restService.call( {

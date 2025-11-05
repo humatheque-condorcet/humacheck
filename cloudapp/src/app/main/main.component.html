@@ -1,53 +1,97 @@
-@if (holdings.length > 0) {
-  <h1>{{ selectedHolding ? 'Holding' : 'Holdings' }}</h1>
+<ng-container *ngIf="(holdings$ | async) as holdings">
+  <ng-container *ngIf="holdings.length > 0; else noHoldings">
 
-  @if (foundResource && !form_display) {
-    <mat-card *ngIf="foundResource">
+    <h1>{{ selectedHolding ? 'Holding' : 'Holdings' }}</h1>
+
+    <!-- Affichage du résultat de la vérification d'une holding dans Plac -->
+    <mat-card *ngIf="foundResource && !form_display">
       <mat-card-header>
         <mat-card-title>Information sur le {{ foundResource.type }}</mat-card-title>
       </mat-card-header>
       <mat-card-content>
-        <h2>Ce {{ foundResource.type }} est valide dans Plac 
-          <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="blue" class="bi bi-hand-thumbs-up-fill" viewBox="0 0 16 16">
+        <h2>
+          Ce {{ foundResource.type }} est valide dans Plac
+          <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="blue"
+              class="bi bi-hand-thumbs-up-fill" viewBox="0 0 16 16">
             <path d="M6.956 1.745C7.021.81 7.908.087 8.864.325l.261.066c.463.116.874.456 1.012.965.22.816.533 2.511.062 4.51a10 10 0 0 1 .443-.051c.713-.065 1.669-.072 2.516.21.518.173.994.681 1.2 1.273.184.532.16 1.162-.234 1.733q.086.18.138.363c.077.27.113.567.113.856s-.036.586-.113.856c-.039.135-.09.273-.16.404.169.387.107.819-.003 1.148a3.2 3.2 0 0 1-.488.901c.054.152.076.312.076.465 0 .305-.089.625-.253.912C13.1 15.522 12.437 16 11.5 16H8c-.605 0-1.07-.081-1.466-.218a4.8 4.8 0 0 1-.97-.484l-.048-.03c-.504-.307-.999-.609-2.068-.722C2.682 14.464 2 13.846 2 13V9c0-.85.685-1.432 1.357-1.615.849-.232 1.574-.787 2.132-1.41.56-.627.914-1.28 1.039-1.639.199-.575.356-1.539.428-2.59z"/>
           </svg>
         </h2>
-        <p><b>Code :</b> {{ foundResource.code }} 
-        <p><b>Intitulé :</b> {{ foundResource.label }}
-        <p><b>Description :</b> {{ foundResource.description || "-" }}
-        <p><b>Commentaire :</b> {{ foundResource.comments || "-" }}
-        <p><b>Nombre de titres :</b> {{ foundResource.nb_titles }} 
-        <p><b>Nombre d'exemplaires :</b> {{ foundResource.nb_items }}
+        <p><b>Code :</b> {{ foundResource.code }}</p>
+        <p><b>Intitulé :</b> {{ foundResource.label }}</p>
+        <p><b>Description :</b> {{ foundResource.description || "-" }}</p>
+        <p><b>Commentaire :</b> {{ foundResource.comments || "-" }}</p>
+        <p><b>Nombre de titres :</b> {{ foundResource.nb_titles }}</p>
+        <p><b>Nombre d'exemplaires :</b> {{ foundResource.nb_items }}</p>
       </mat-card-content>
     </mat-card>
-  }
-  
-  @if (selectedHolding) {
-    @if (form_display) {
-      <mat-card>
+
+    <!-- Affichage du résultat de la vérification de toutes les holdings dans Plac -->
+    <mat-card *ngIf="allHoldingsResults && allHoldingsResults?.length && !form_display">
+      <mat-card-header>
+        <mat-card-title>Information sur les holdings</mat-card-title>
+      </mat-card-header>
+      <mat-card-content>
+        <ng-container *ngIf="allHoldingsResults?.length; else noHoldingsChecked">
+          <div *ngFor="let r of allHoldingsResults" class="holding-result-card">
+            <h2>Holding : {{ r.holding.call_number_value }} </h2>
+            <h3>
+              <span *ngIf="r.result; else invalid">
+              <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="blue"
+                  class="bi bi-hand-thumbs-up-fill" viewBox="0 0 16 16">
+                <path d="M6.956 1.745C7.021.81 7.908.087 8.864.325l.261.066c.463.116.874.456 1.012.965.22.816.533 2.511.062 4.51a10 10 0 0 1 .443-.051c.713-.065 1.669-.072 2.516.21.518.173.994.681 1.2 1.273.184.532.16 1.162-.234 1.733q.086.18.138.363c.077.27.113.567.113.856s-.036.586-.113.856c-.039.135-.09.273-.16.404.169.387.107.819-.003 1.148a3.2 3.2 0 0 1-.488.901c.054.152.076.312.076.465 0 .305-.089.625-.253.912C13.1 15.522 12.437 16 11.5 16H8c-.605 0-1.07-.081-1.466-.218a4.8 4.8 0 0 1-.97-.484l-.048-.03c-.504-.307-.999-.609-2.068-.722C2.682 14.464 2 13.846 2 13V9c0-.85.685-1.432 1.357-1.615.849-.232 1.574-.787 2.132-1.41.56-.627.914-1.28 1.039-1.639.199-.575.356-1.539.428-2.59z"/>
+              </svg>              
+                Valide dans Plac
+              </span>
+              <ng-template #invalid>
+                <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="red" class="bi bi-hand-thumbs-down-fill" viewBox="0 0 16 16">
+                  <path d="M6.956 14.534c.065.936.952 1.659 1.908 1.42l.261-.065a1.38 1.38 0 0 0 1.012-.965c.22-.816.533-2.512.062-4.51q.205.03.443.051c.713.065 1.669.071 2.516-.211.518-.173.994-.68 1.2-1.272a1.9 1.9 0 0 0-.234-1.734c.058-.118.103-.242.138-.362.077-.27.113-.568.113-.856 0-.29-.036-.586-.113-.857a2 2 0 0 0-.16-.403c.169-.387.107-.82-.003-1.149a3.2 3.2 0 0 0-.488-.9c.054-.153.076-.313.076-.465a1.86 1.86 0 0 0-.253-.912C13.1.757 12.437.28 11.5.28H8c-.605 0-1.07.08-1.466.217a4.8 4.8 0 0 0-.97.485l-.048.029c-.504.308-.999.61-2.068.723C2.682 1.815 2 2.434 2 3.279v4c0 .851.685 1.433 1.357 1.616.849.232 1.574.787 2.132 1.41.56.626.914 1.28 1.039 1.638.199.575.356 1.54.428 2.591"/>
+                </svg>
+                Invalide dans Plac
+              </ng-template>
+            </h3>
+            <p><b>Titre :</b> {{ r.holding.title | truncate:25 }}</p>
+
+            @if (r.holding.call_number_type && r.holding.call_number_prefix) {
+              <p><b>{{ r.holding.call_number_type | capitalize }} :</b> {{ r.holding.call_number_prefix }}</p>
+              <p><b>Intitulé :</b> {{ r.result?.label || "-" }}</p>
+            }
+            <hr>
+          </div>
+          <div class="highlight">Pour avoir plus d'information, utilisez la vérification d'une holding précise grâce à la liste ci-dessous puis cliquez sur "vérifier".</div>
+        </ng-container>
+
+        <ng-template #noHoldingsChecked>
+          <p>Aucun résultat de vérification disponible</p>
+        </ng-template>
+      </mat-card-content>
+    </mat-card>
+
+    <!-- Formulaire de modification d'une holding -->
+    <ng-container *ngIf="selectedHolding">
+
+      <mat-card *ngIf="form_display">
         <form [formGroup]="form" (ngSubmit)="update(form.value)">
           <mat-card-header>
             <mat-card-title>Modification de la holding</mat-card-title>
           </mat-card-header>
-
           <mat-card-content>
             <div class="form-field">
+
+              <!-- Localisation -->
               <mat-form-field appearance="fill" class="full-width">
                 <mat-label>Localisation (852$c)</mat-label>
-
                 <mat-select formControlName="location" [disabled]="loadingLocations">
                   <mat-option *ngFor="let loc of locations" [value]="loc.code">
                     {{ loc.name }} ({{ loc.code }})
-                  </mat-option> 
+                  </mat-option>
                 </mat-select>
-
                 <mat-progress-spinner *ngIf="loadingLocations" mode="indeterminate" diameter="24"></mat-progress-spinner>
-
                 <mat-error *ngIf="form.get('location')?.hasError('required')">
                   La localisation est obligatoire.
                 </mat-error>
               </mat-form-field>
 
+              <!-- Call number -->
               <mat-form-field appearance="fill" class="full-width">
                 <mat-label>Cote (852$h)</mat-label>
                 <input matInput formControlName="call_number_value">
@@ -63,7 +107,6 @@
                 <div *ngIf="form.get('call_number_value')?.errors?.['callNumberInvalidInPlac'] as err">
                   Cote invalide dans Plac : le ({{ err.extract.typeValue }}) {{ err.extract.mainPart }} n'existe pas dans Plac
                 </div>
-                
               </mat-form-field>
 
             </div>
@@ -77,54 +120,70 @@
           </mat-card-actions>
         </form>
       </mat-card>
-    } @else {
-      <mat-card>
+
+      <!-- Affichage des informations sur la holding -->
+      <mat-card *ngIf="!form_display">
         <mat-card-header>
           <mat-card-title>Informations sur la holding sélectionnée</mat-card-title>
         </mat-card-header>
         <mat-card-content>
-          <p><b>Titre : </b>{{ selectedHolding!.title }}</p>
-          <p><b>Auteur : </b>{{ selectedHolding!.author }}</p>
-          <p><b>Code de localisation : </b>{{ selectedHolding!.location }}</p>
-          <p><b>Cote : </b>{{ selectedHolding!.call_number_value }}</p>
-          <p><b>Type de ressource :  </b>{{ selectedHolding!.call_number_type }}</p>
+          <p><b>Titre :</b> {{ selectedHolding.title }}</p>
+          <p><b>Auteur :</b> {{ selectedHolding.author }}</p>
+          <p><b>Code de localisation :</b> {{ selectedHolding.location }}</p>
+          <p><b>Cote :</b> {{ selectedHolding.call_number_value }}</p>
+          <p><b>Type de ressource :</b> {{ selectedHolding.call_number_type }}</p>
         </mat-card-content>
       </mat-card>
-    }
-  }
-  
-  @if (!selectedHolding) {
-    <label id="holdings-radio-group-label" class="holding-radio">Choisir une holding</label>
-    <mat-radio-group aria-labelledby="holdings-radio-group-label"
-                    [(ngModel)]="selectedHolding"
-                    (change)="holdingSelected($event)">
-      <mat-radio-button *ngFor="let h of holdings" [value]="h" class="holding-radio">
-        {{ h.title | truncate:25 }} — {{ h.author | truncate:15 }} - {{ h.call_number_value}}
-      </mat-radio-button>
-    </mat-radio-group>
-  }
+    </ng-container>
 
-  <hr> 
-  <div class="eca-actions">
-    <button mat-flat-button color="secondary" (click)="clear()" [disabled]="!selectedHolding">Liste des holdings</button>
-    <button mat-flat-button color="primary" (click)="check_in_plac(selectedHolding)"
-      [disabled]="!selectedHolding || loading || form_display">Vérifier
-    </button>
-    <button mat-flat-button color="primary" (click)="to_update_form(selectedHolding)"
-      [disabled]="!selectedHolding || loading || form_display">Modifier
-    </button>
-  </div>
-} @else {
-  <p class="text-error">Aucune holding détectée</p>
+    <!-- Sélection d'une holding -->
+    <ng-container *ngIf="!selectedHolding">
+      <label id="holdings-radio-group-label" class="holding-radio">Choisir une holding</label>
+      <mat-radio-group aria-labelledby="holdings-radio-group-label"
+                      [(ngModel)]="selectedHolding"
+                      (change)="holdingSelected($event)">
+        <mat-radio-button *ngFor="let h of holdings" [value]="h" class="holding-radio">
+          {{ h.title | truncate:25 }} — {{ h.author | truncate:15 }} - {{ h.call_number_value }}
+        </mat-radio-button>
+      </mat-radio-group>
+    </ng-container>
 
+    <hr>
+    <div class="eca-actions single-button">
+      <button mat-flat-button color="primary" (click)="clear()" [disabled]="!selectedHolding && !allHoldingsResults">Liste des holdings</button>
+    </div>
+    <div class="eca-actions">
+      <button mat-flat-button color="primary" (click)="checkInPlac(selectedHolding)"
+              [disabled]="!selectedHolding || loading || form_display">
+        Vérifier
+      </button>
+      <button mat-flat-button color="primary" (click)="checkAllHoldings(holdings)"
+              [disabled]="selectedHolding || loading || form_display || allHoldingsResults">
+        Vérifier tout dans Plac
+      </button>    
+      <button mat-flat-button color="primary" (click)="to_update_form(selectedHolding)"
+              [disabled]="!selectedHolding || loading || form_display">
+        Modifier
+      </button>
+    </div>
+  </ng-container>
+</ng-container>
+
+<ng-template #noHoldings>
+  <p class="text-error">Aucune holding détectée sur la page courante !</p>
   <h1>Bienvenue sur l'app Humacheck !</h1>
-  <p>Cette application vous permet :</p>
+  <p>Cette application vous permet de contrôler :</p>
   <ul>
-    <li>De contrôler la valider forme d'une code lot ou corpus</li>
-    <li>De contrôler que le code du lot ou du corpus choisi est bien valide dans Plac</li>
+    <li>La validité du format d'une cote lot ou corpus ;</li>
+    <li>La cohérence entre cote et localisation ;</li>
+    <li>La validité du lot ou du corpus choisi dans Plac.</li>
   </ul>
-  <div class="highlight"><b>Attention !</b> Cette application fonctionne sur les holdings et dans l'éditeur de métadonnées uniquement</div>
-}
+  <p>Elle vous permet également de modifier la localisation et la cote en appliquant ces contrôles.</p>
+  <div class="highlight"><b>Attention ! </b>Cette application ne fonctionne que pour les cotes monographies de LA dans les localisations définitives.</div>
+  <p>&nbsp;</p>
+  <div class="highlight"><b>Attention ! </b>Cette application est utilisable sur les écrans de holdings ou dans l'éditeur de métadonnées pour une holding !</div>
+</ng-template>
+
 <div class="loading-shade" *ngIf="loading">
   <mat-spinner diameter="50"></mat-spinner>
 </div>

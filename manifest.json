@@ -4,6 +4,16 @@
    "subtitle": "Checking call number",
    "author": "Jérôme Chiavassa-Szenberg",
    "description": "Checks call number format and then its validity in Plac",
+   "relevantForInst": [
+      "33CCP_INST"
+   ],
+   "entities": [
+      "HOLDING"
+   ],
+   "icon": {
+      "type": "font",
+      "value": "fa fa-check-square-o"
+   },
    "fullscreen": {
       "allow": false,
       "open": false
