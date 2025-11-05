@@ -34,6 +34,7 @@
         <ng-container *ngIf="allHoldingsResults?.length; else noHoldingsChecked">
           <div *ngFor="let r of allHoldingsResults" class="holding-result-card">
             <h2>Holding : {{ r.holding.call_number_value }} </h2>
+            <p><b>Titre :</b> {{ r.holding.title | truncate:50 }}</p>
             <h3>
               <span *ngIf="r.result; else invalid">
               <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="blue"
@@ -49,8 +50,6 @@
                 Invalide dans Plac
               </ng-template>
             </h3>
-            <p><b>Titre :</b> {{ r.holding.title | truncate:25 }}</p>
-
             @if (r.holding.call_number_type && r.holding.call_number_prefix) {
               <p><b>{{ r.holding.call_number_type | capitalize }} :</b> {{ r.holding.call_number_prefix }}</p>
               <p><b>Intitulé :</b> {{ r.result?.label || "-" }}</p>
