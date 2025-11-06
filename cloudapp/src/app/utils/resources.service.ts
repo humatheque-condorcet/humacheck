@@ -2,6 +2,7 @@ import { Injectable } from '@angular/core'
 import { HttpClient, HttpHeaders, HttpParams  } from "@angular/common/http"
 import { Resource } from '../types/resource'
 import { Observable } from 'rxjs'
+import { environment } from '../environment'
 
 /**
  * Provides services for call numbers
@@ -12,10 +13,9 @@ import { Observable } from 'rxjs'
 })
 
 export class ResourcesService {
-  BASE_URL: string = `http://localhost:3000/api/v1`
+  BASE_URL: string = `${environment.placURL}`
 
-  constructor(private http: HttpClient) {
-  }
+  constructor(private http: HttpClient) {}
 
   /**
    * Gets all lots
