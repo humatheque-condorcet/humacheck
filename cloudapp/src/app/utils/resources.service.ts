@@ -1,6 +1,6 @@
 import { Injectable } from '@angular/core'
 import { HttpClient, HttpHeaders, HttpParams  } from "@angular/common/http"
-import { Resource } from '../types/resource'
+import { Resource } from '../models/resource'
 import { Observable } from 'rxjs'
 import { environment } from '../environment'
 

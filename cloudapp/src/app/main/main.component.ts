@@ -1,16 +1,16 @@
 import { Component, OnDestroy, OnInit } from '@angular/core';
 import { MatRadioChange } from '@angular/material/radio';
-import { AlertService, CloudAppEventsService, CloudAppRestService, EntityType, PageInfo, RestErrorResponse } from '@exlibris/exl-cloudapp-angular-lib';
+import { AlertService, CloudAppEventsService, EntityType, PageInfo, RestErrorResponse } from '@exlibris/exl-cloudapp-angular-lib';
 import { TranslateService } from '@ngx-translate/core';
 import { BehaviorSubject, forkJoin, Observable, of, Subscription } from 'rxjs';
-import { finalize, switchMap, map, catchError, tap, take, filter } from 'rxjs/operators';
+import { finalize, switchMap, map, catchError, take  } from 'rxjs/operators';
 import { FormGroup, FormBuilder, Validators, AbstractControl } from '@angular/forms';
 import { BibUtils } from '../utils/bib-utils';
-import { Bib } from '../types/bib';
-import { Holding } from '../types/holding';
-import { Location } from '../types/location';
-import { ExtractResult } from '../types/extract-result';
-import { Resource } from '../types/resource';
+import { Bib } from '../models/bib';
+import { Holding } from '../models/holding';
+import { Location } from '../models/location';
+import { ExtractResult } from '../models/extract-result';
+import { Resource } from '../models/resource';
 import { ResourcesService } from '../utils/resources.service';
 
 @Component({
@@ -23,8 +23,6 @@ export class MainComponent implements OnInit, OnDestroy {
   foundResource: Resource | null = null;
   holdings: Holding[] = [];
   selectedHolding: Holding | null = null;
-  
-  apiResult: any;
 
   pageLoad$!: Subscription;
   loading = false;
@@ -32,8 +30,6 @@ export class MainComponent implements OnInit, OnDestroy {
   form!: FormGroup;
   form_display: boolean = false;
 
-  //entities$: Observable<Entity[]>;
-  //entityExtended$: Observable<EntityExtended[]>;
   locations: Location[] = [];
   loadingLocations: boolean = true;
 
@@ -44,7 +40,6 @@ export class MainComponent implements OnInit, OnDestroy {
 
   constructor(
     private fb: FormBuilder,
-    private restService: CloudAppRestService,
     private eventsService: CloudAppEventsService,
     private alert: AlertService,
     private translate: TranslateService,
@@ -72,11 +67,7 @@ export class MainComponent implements OnInit, OnDestroy {
       this.loadHoldingsFromPage().subscribe(holdings => {
         this.holdingsSubject.next(holdings); // émet la nouvelle liste
         this.loading = false;
-        if (!holdings.length) {
-          console.warn("Aucune holding valide détectée");
-        } else {
-          console.log("Holdings détectées");
-        }
+        if (!holdings.length)  console.warn("Aucune holding valide détectée");
       });
     });
   }
@@ -90,7 +81,6 @@ export class MainComponent implements OnInit, OnDestroy {
    */
   clear() {
     this.form_display = false;
-    this.apiResult = null;
     this.foundResource = null;
     this.selectedHolding = null;
     this.allHoldingsResults = null;
@@ -99,11 +89,10 @@ export class MainComponent implements OnInit, OnDestroy {
   /**
    * Positionnement des variables lorsqu'une holding est choisie dans la liste des holdings
    */
-  holdingSelected(event: MatRadioChange) {
+  holdingSelected(holding: Holding) {
     this.form_display = false;
-    this.selectedHolding = event.value as Holding;
+    this.selectedHolding = holding;
     this.loading = false;
-    this.apiResult = this.selectedHolding;
     this.allHoldingsResults = null;
   }
 
@@ -114,19 +103,6 @@ export class MainComponent implements OnInit, OnDestroy {
     this.foundResource = null;
     this.form_display = true;
     this.allHoldingsResults = null;
-    this.form = this.fb.group({
-      location: [value.location || '', Validators.required],
-      call_number_value: [value.call_number_value || '', 
-        [ Validators.required, this.callNumberValidator ],
-        [ this.callNumberPlacValidator.bind(this) ]
-      ]
-    });
-
-    // On force le contrôle sur le call_number à se faire si la localisation est changée
-    // Car il faut s'assurer que la cohérence soit conservée.
-    this.form.get('location')?.valueChanges.subscribe(() => {
-      this.form.get('call_number_value')?.updateValueAndValidity();
-    });
   }
 
   /**
@@ -258,7 +234,7 @@ export class MainComponent implements OnInit, OnDestroy {
 
     let extract;
     try {
-      extract = this.analyzeCallNumber(value);
+      extract = this.bibUtils.analyzeCallNumber(value);
     } catch {
       return of({ holding, result: null, error: 'Format invalide' });
     }
@@ -300,7 +276,7 @@ export class MainComponent implements OnInit, OnDestroy {
                 holding.mms_id = entity.link.split('/')[2];
 
                 try {
-                  const extract = this.analyzeCallNumber(holding.call_number_value);
+                  const extract = this.bibUtils.analyzeCallNumber(holding.call_number_value);
                   holding.call_number_prefix = extract.mainPart;
                   holding.call_number_type = extract.typeValue;
                 } catch {
@@ -356,7 +332,7 @@ export class MainComponent implements OnInit, OnDestroy {
    */
   private extractAndAnalyzeSubfieldH(data: any): ExtractResult {
     const cleaned = this.extractSubfield(data, "h");
-    return this.analyzeCallNumber(cleaned);
+    return this.bibUtils.analyzeCallNumber(cleaned);
   }
 
   /**
@@ -385,99 +361,6 @@ export class MainComponent implements OnInit, OnDestroy {
       .replace(/\s+/g, " ")     // réduit les espaces multiples
       .trim();
   }
-
-  /**
-   * Analyser une cote déjà nettoyée pour en extraire un code de lot ou de corpus
-   */
-  private analyzeCallNumber(cleaned: string): ExtractResult {
-    const pattern1 = /^([A-H][0-9][A-Za-z0-9] [0-9]{3}) [A-Z0-9]{3,5}$/; // lots
-    const pattern2 = /^(C\s[123][A-Z0-9_\-]{0,7}[a-z]?|D\s[A-Z0-9_\-]{0,6}[a-z]?)\s[A-Z0-9]{1,5}$/; // corpus
-
-    const match1 = cleaned.match(pattern1);
-    const match2 = cleaned.match(pattern2);
-
-    if (match1) {
-      return {
-        fullValue: cleaned,
-        mainPart: match1[1],
-        typeValue: "lot"
-      };
-    }
-
-    if (match2) {
-      return {
-        fullValue: cleaned,
-        mainPart: cleaned.replace(/\s[A-Z0-9]{1,5}$/, ''),
-        typeValue: "corpus"
-      };
-    }
-
-    // Si aucun match n'a eu lieu, c'est une erreur de forme !
-    throw new Error(`La valeur '${cleaned}' n'est pas une forme de cote autorisée.`);
-  }
-
-  /**
-   * Contrôle sur le call number en synchrone
-   */
-  private callNumberValidator = (control: AbstractControl) => {
-    const value = control.value;
-    if (!value) return null;
-
-    // Premier contrôle : format de la cote
-    try {
-      this.analyzeCallNumber(value);
-    } catch (e) {
-      return { invalidCallNumber: true };
-    }
-
-    // Deuxième contrôle : cohérence de la cote avec la localisation
-    // On récupère le formulaire parent pour lire la localisation
-    const parent = control.parent;
-    if (!parent) return null; // pas de valeur dans le formulaire : on s'arrête
-
-    const locationValue = parent.get('location')?.value?.toString().trim();
-    if (!locationValue) return null;
-
-    // Application de la règle de cohérence : si on a choisi une cote définitive
-    const locationPrefixMatch = locationValue.match(/^([A-H])-./i); // capture la lettre initiale
-    if (locationPrefixMatch) {
-      const expectedPrefix = locationPrefixMatch[1].toUpperCase();
-      const callNumberFirstLetter = value.charAt(0).toUpperCase();
-      if (callNumberFirstLetter !== expectedPrefix) {
-        return { callNumberLocationMismatch: true };
-      }
-    }
-
-    return null; // aucune erreur trouvée
-  };
-
-  /**
-   * Contrôle sur le call number en asynchrone, dans Plac
-   */
-  private callNumberPlacValidator = (control: AbstractControl) => {
-    const value = control.value?.toString().trim();
-    if (!value) return of(null);
-
-    // On tente d'extraire le code (lot ou corpus)
-    let extract;
-    try {
-      extract = this.analyzeCallNumber(value);
-    } catch {
-      // Si déjà invalide au niveau forme, inutile d'interroger Plac
-      return of(null);
-    }
-
-    // Appel réseau → validateur asynchrone
-    return this.resourcesService.get_by_code(extract.mainPart, extract.typeValue).pipe(
-      map(() => null), // OK 
-      catchError(() => of({ 
-        callNumberInvalidInPlac: { 
-          message: `Cote invalide dans Plac : `, 
-          extract 
-        } 
-      }))  // Erreur
-    );
-  };
 
 
   /**
