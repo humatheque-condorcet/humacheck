@@ -3,15 +3,9 @@
 
     <h1>{{ selectedHolding ? 'Holding' : 'Holdings' }}</h1>
 
-    <!-- Affichage du résultat de la vérification d'une holding dans Plac -->
-    @if (foundResource && !form_display) {
-      <app-holding-check-card [resource]="foundResource"></app-holding-check-card>
-      <hr>
-    }
-
-    <!-- Bloc résultats de vérification de toutes les holdings -->
-    @if (allHoldingsResults?.length && !form_display) {
-      <app-holding-results-card [results]="allHoldingsResults"></app-holding-results-card>
+    <!-- Sélecteur de holding -->
+    @if (!selectedHolding) {
+      <app-holding-selector [holdings]="holdings" (selected)="holdingSelected($event)"></app-holding-selector>
       <hr>
     }
 
@@ -31,13 +25,19 @@
     @if (selectedHolding && !form_display) {
       <app-holding-info [holding]="selectedHolding"></app-holding-info>
       <hr>
-    }
+    }    
 
-    <!-- Sélecteur de holding -->
-    @if (!selectedHolding) {
-      <app-holding-selector [holdings]="holdings" (selected)="holdingSelected($event)"></app-holding-selector>
+    <!-- Affichage du résultat de la vérification d'une holding dans Plac -->
+    @if (foundResource && !form_display) {
+      <app-holding-check-card [resource]="foundResource"></app-holding-check-card>
       <hr>
     }
+
+    <!-- Bloc résultats de vérification de toutes les holdings -->
+    @if (allHoldingsResults?.length && !form_display) {
+      <app-holding-results-card [results]="allHoldingsResults"></app-holding-results-card>
+      <hr>
+    }    
 
     <div class="eca-actions single-button">
       <button mat-flat-button color="primary" (click)="clear()" [disabled]="!selectedHolding && !allHoldingsResults">Liste des holdings</button>

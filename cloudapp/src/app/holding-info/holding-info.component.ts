@@ -8,5 +8,11 @@ import { Holding } from '../models/holding';
   styleUrls: ['./holding-info.component.scss']
 })
 export class HoldingInfoComponent {
+  /**
+   * La holding dont on souhaite afficher les informations.
+   * Ce champ est obligatoire.
+   * 
+   * @type {Holding}
+   */  
   @Input() holding!: Holding;  
 }

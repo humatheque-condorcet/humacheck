@@ -33,7 +33,7 @@
             Cote invalide : incohérence entre la localisation et la cote.
           </div>
           <div *ngIf="form.get('call_number_value')?.errors?.['callNumberInvalidInPlac'] as err">
-            Cote invalide dans Plac : le ({{ err.extract.typeValue }}) {{ err.extract.mainPart }} n'existe pas dans Plac
+            Cote invalide dans Plac : le {{ err.extract.typeValue }} {{ err.extract.mainPart }} n'existe pas dans Plac
           </div>
         </mat-form-field>
 

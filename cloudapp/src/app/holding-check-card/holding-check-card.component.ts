@@ -8,5 +8,11 @@ import { Resource } from '../models/resource';
   styleUrls: ['./holding-check-card.component.scss']
 })
 export class HoldingCheckCardComponent {
+  /**
+   * La ressource à afficher pour cette carte de vérification.
+   * Ce champ est obligatoire.
+   * 
+   * @type {Resource}
+   */  
   @Input() resource!: Resource;  
 }
