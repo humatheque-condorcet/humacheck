@@ -4,6 +4,7 @@ import { Holding } from '../models/holding';
 import { analyzeCallNumber } from '../utils/analyzeCallNumber';
 import { PlacService } from '../services/plac.service';
 import { catchError, map, of } from 'rxjs';
+import { HttpErrorResponse } from '@angular/common/http';
 
 @Component({
   selector: 'app-holding-form',
@@ -200,7 +201,7 @@ export class HoldingFormComponent {
    * @private
    * @memberof MainComponent
    * @param {AbstractControl} control Le contrôle de formulaire contenant la cote à valider.
-   * @returns {Observable<null | { callNumberInvalidInPlac: { message: string, extract: any } }>}
+   * @returns {Observable<null | { PlacConnexionError | callNumberInvalidInPlac: { message: string, extract: any } }>}
    *   Observable émettant `null` si la cote est valide, ou un objet d'erreur si elle est invalide.
    */
   private callNumberPlacValidator = (control: AbstractControl) => {
@@ -219,12 +220,25 @@ export class HoldingFormComponent {
     // Appel réseau → validateur asynchrone
     return this.placService.get_by_code(extract.mainPart, extract.typeValue).pipe(
       map(() => null), // OK 
-      catchError(() => of({ 
-        callNumberInvalidInPlac: { 
-          message: `Cote invalide dans Plac : `, 
-          extract 
-        } 
-      }))  
+      catchError((error: HttpErrorResponse) => {
+        if (error.status === 0) {
+          // Erreur de connexion / serveur inaccessible
+          return of({
+            PlacConnexionError: {
+              message: `Impossible de se connecter au serveur Plac : contactez l'administrateur.`,
+              extract
+            }
+          });
+        } else {
+          // Le serveur a répondu mais la ressource est invalide
+          return of({
+            callNumberInvalidInPlac: {
+              message: `Cote invalide dans Plac.`,
+              extract
+            }
+          });
+        }
+      })
     );
   };
 }

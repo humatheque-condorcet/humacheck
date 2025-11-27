@@ -259,8 +259,11 @@ export class MainComponent implements OnInit, OnDestroy {
     this.placService.get_by_code(holding.call_number_prefix, holding.call_number_type).pipe(
       finalize(() => this.loading = false),
       catchError((e: RestErrorResponse) => {
+        const msg = e.status === 0
+        ? `Impossible de se connecter au serveur Plac : contactez l'administrateur.`
+        : `La valeur ${holding.call_number_value} utilise un code de lot/corpus invalide dans Plac !`;
         this.alert.error(
-          `La valeur ${holding.call_number_value} utilise un code de lot / corpus invalide dans Plac !`,
+          msg,
           { autoClose: true, delay: 7000 }
         );
         console.error(e);
@@ -311,11 +314,15 @@ export class MainComponent implements OnInit, OnDestroy {
             console.log(`Holding ${r.holding.call_number_value} valide dans Plac`);
           } else {
             console.warn(`Holding ${r.holding.call_number_value} invalide`, r.error);
+            this.alert.error(
+              `Holding ${r.holding.call_number_value} : ${r.error}`,
+              { autoClose: true, delay: 7000 }
+            );
           }
         });
         // Tu peux stocker les résultats pour l'affichage dans le template
         this.allHoldingsResults = results;
-        console.log(this.allHoldingsResults);
+        // console.log(this.allHoldingsResults);
     });
   }
 
@@ -349,7 +356,22 @@ export class MainComponent implements OnInit, OnDestroy {
 
     return this.placService.get_by_code(extract.mainPart, extract.typeValue).pipe(
       map((res: Resource) => ({ holding, result: res, error: null })),
-      catchError((err: any) => of({ holding, result: null, error: err }))
+      catchError((err: any) => {
+        let errorMessage: string;
+
+        if (err.status === 0) {
+          // Erreur réseau / serveur inaccessible
+          errorMessage = 'Impossible de se connecter au serveur Plac';
+        } else if (err.status) {
+          // Autre erreur HTTP (404, 500, etc.)
+          errorMessage = `Erreur Plac ${err.status}: ${err.message || 'inconnue'}`;
+        } else {
+          // Cas générique
+          errorMessage = err.message || 'Erreur inconnue';
+        }
+
+        return of({ holding, result: null, error: errorMessage });
+      })
     );
   }
 
