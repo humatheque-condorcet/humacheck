@@ -2,6 +2,9 @@
   <form [formGroup]="form" (ngSubmit)="submit()">
     <mat-card-header>
       <mat-card-title>Modification de la holding</mat-card-title>
+      <mat-card-subtitle style="color: red;">
+        Attention : ce formulaire ne peut travailler que sur les locations monographies
+      </mat-card-subtitle>
     </mat-card-header>
     <mat-card-content>
       <div class="form-field">

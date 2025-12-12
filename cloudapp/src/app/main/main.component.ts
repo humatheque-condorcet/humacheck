@@ -353,7 +353,6 @@ export class MainComponent implements OnInit, OnDestroy {
     } catch {
       return of({ holding, result: null, error: 'Format invalide' });
     }
-
     return this.placService.get_by_code(extract.mainPart, extract.typeValue).pipe(
       map((res: Resource) => ({ holding, result: res, error: null })),
       catchError((err: any) => {
@@ -364,7 +363,8 @@ export class MainComponent implements OnInit, OnDestroy {
           errorMessage = 'Impossible de se connecter au serveur Plac';
         } else if (err.status) {
           // Autre erreur HTTP (404, 500, etc.)
-          errorMessage = `Erreur Plac ${err.status}: ${err.message || 'inconnue'}`;
+          console.error(`Erreur Plac ${err.status}: ${err.message || 'inconnue'}`)
+          errorMessage = `La valeur ${holding.call_number_value} utilise un code de lot/corpus invalide dans Plac !`
         } else {
           // Cas générique
           errorMessage = err.message || 'Erreur inconnue';
@@ -477,7 +477,11 @@ export class MainComponent implements OnInit, OnDestroy {
     this.bibsService.getLocations().subscribe({
       next: res => {
         this.locations = res.location
-        .filter( (loc: any) => loc.type?.value === 'OPEN')
+         .filter((loc: any) =>
+            loc.type?.value === 'OPEN' &&
+            loc.code &&
+            loc.code.includes('MONOGRAP')
+          )
         .map( (loc: Location) => ({ code: loc.code, name: loc.name }));
         this.loadingLocations = false;
 
