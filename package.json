@@ -1,7 +1,7 @@
 {
-  "name": "my-exl-cloudapp",
-  "version": "2.0.0",
-  "description": "",
+  "name": "Humacheck",
+  "version": "1.0.0",
+  "description": "The Humacheck app allows you to check whether one or more call numbers use valid batches or collections in Plac.\nIt also allows you to update the call number and location in a holding record whilst ensuring consistency between these two elements, and to verify the call number format and its validity against Plac. This is intended for Campus Condorcet Humacheck.",
   "license": "BSD-3-Clause",
   "private": true,
   "scripts": {
