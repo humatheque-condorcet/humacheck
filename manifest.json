@@ -1,9 +1,9 @@
 {
-   "id": "humacheck-condorcet/humacheck",
+   "id": "humatheque-condorcet/humacheck",
    "title": "Humacheck",
    "subtitle": "Vérification des cotes holding. Verification of holding call numbers",
    "author": "Jérôme Chiavassa-Szenberg",
-   "description": "L'app Humacheck permet de contrôler qu'une ou plusieurs cotes utilisent des lots ou des corpus valides dans Plac.\nElle permet aussi de mettre à jour la cote et la localisation dans une holding tout en assurant un contrôle de cohérence entre ces deux éléments, de vérifier le format de la cote et sa validité par rapport à Plac. The Humacheck app allows you to check whether one or more call numbers use valid batches or collections in Plac.\nIt also allows you to update the call number and location in a holding record whilst ensuring consistency between these two elements, and to verify the call number format and its validity against Plac. This is intended for Campus Condorcet Humacheck. BETA",
+   "description": "The Humacheck app allows you to check whether one or more call numbers use valid batches or collections in Plac.\nIt also allows you to update the call number and location in a holding record whilst ensuring consistency between these two elements, and to verify the call number format and its validity against Plac. This is intended for Campus Condorcet Humacheck. L'app Humacheck permet de contrôler qu'une ou plusieurs cotes utilisent des lots ou des corpus valides dans Plac.\nElle permet aussi de mettre à jour la cote et la localisation dans une holding tout en assurant un contrôle de cohérence entre ces deux éléments, de vérifier le format de la cote et sa validité par rapport à Plac. BETA",
    "relevantForInst": [
       "33CCP_INST"
    ],
