@@ -1,7 +1,9 @@
 import { Component, Input, Output, EventEmitter } from '@angular/core';
 import { FormGroup, FormControl, Validators, AbstractControl, FormBuilder } from '@angular/forms';
 import { Holding } from '../models/holding';
-import { analyzeCallNumber } from '../utils/analyzeCallNumber';
+import { Location } from '../models/location';
+import { LOCATION_TYPES, locationTypeForCallNumberType, locationTypeForLocationCode } from '../models/location-type';
+import { analyzeCallNumber, isPlacCheckable } from '../utils/analyzeCallNumber';
 import { PlacService } from '../services/plac.service';
 import { catchError, map, of } from 'rxjs';
 import { HttpErrorResponse } from '@angular/common/http';
@@ -23,13 +25,22 @@ export class HoldingFormComponent {
   @Input({ required: true }) holding!: Holding; // holding à modifier
 
   /**
-   * Liste des localisations possibles à afficher dans la liste déroulante.
+   * Liste de toutes les localisations possibles (tous types confondus), à filtrer selon le
+   * type de localisation choisi dans le formulaire (voir `filteredLocations`).
    * Chaque élément possède un code et un nom.
    *
-   * @type {{ code: string; name: string }[]}
+   * @type {Location[]}
    * @memberof HoldingFormComponent
-   */  
-  @Input() locations: { code: string; name: string }[] = []; // pour la liste déroulante
+   */
+  @Input() locations: Location[] = []; // pour la liste déroulante
+
+  /**
+   * Types de localisation proposés dans le sélecteur (monographies, grand format, cartes,
+   * boîtes, médias, microformes, périodiques).
+   *
+   * @memberof HoldingFormComponent
+   */
+  readonly locationTypes = LOCATION_TYPES;
 
   /**
    * Indique si la liste des localisations est en cours de chargement.
@@ -65,12 +76,19 @@ export class HoldingFormComponent {
    * Initialisation du composant de formulaire de modification d'une holding.
    *
    * Cette méthode effectue les opérations suivantes :
-   *  1. Construit le formulaire réactif (`FormGroup`) avec deux contrôles :
+   *  1. Construit le formulaire réactif (`FormGroup`) avec trois contrôles :
+   *     - `locationType` : type de localisation (monographies, grand format, cartes...),
+   *       préempli en déduisant le type depuis la localisation existante de la holding.
+   *       Sert à filtrer les options du contrôle `location` (voir `filteredLocations`).
    *     - `location` : prérempli avec la localisation de la holding, obligatoire.
    *     - `call_number_value` : prérempli avec la cote de la holding, avec deux validateurs :
-   *         - `callNumberValidator` : contrôle synchronisé du format et de la cohérence avec la localisation.
+   *         - `callNumberValidator` : contrôle synchronisé du format et de la cohérence avec la
+   *           localisation et le type de localisation choisis.
    *         - `callNumberPlacValidator` : contrôle asynchrone de validité dans Plac.
-   *  2. Met en place un écouteur sur `location.valueChanges` pour forcer la re-validation de `call_number_value`
+   *  2. Met en place un écouteur sur `locationType.valueChanges` pour réinitialiser `location`
+   *     si la localisation actuellement choisie ne correspond plus au nouveau type, et forcer
+   *     la re-validation de `call_number_value`.
+   *  3. Met en place un écouteur sur `location.valueChanges` pour forcer la re-validation de `call_number_value`
    *     chaque fois que la localisation change, afin de garantir la cohérence entre les deux champs.
    *
    * @memberof HoldingFormComponent
@@ -79,11 +97,21 @@ export class HoldingFormComponent {
   ngOnInit() {
     // Construction du formulaire
     this.form = this.fb.group({
+      locationType: [locationTypeForLocationCode(this.holding.location) || '', Validators.required],
       location: [this.holding.location || '', Validators.required],
-      call_number_value: [this.holding.call_number_value || '', 
+      call_number_value: [this.holding.call_number_value || '',
         [ Validators.required, this.callNumberValidator ],
         [ this.callNumberPlacValidator.bind(this) ]
       ]
+    });
+
+    // Si le type de localisation change, la localisation choisie peut ne plus être valide
+    this.form.get('locationType')?.valueChanges.subscribe(() => {
+      const locationControl = this.form.get('location');
+      if (locationControl && !this.filteredLocations().some(loc => loc.code === locationControl.value)) {
+        locationControl.setValue('');
+      }
+      this.form.get('call_number_value')?.updateValueAndValidity();
     });
 
     // On force le contrôle sur le call_number à se faire si la localisation est changée
@@ -91,6 +119,21 @@ export class HoldingFormComponent {
     this.form.get('location')?.valueChanges.subscribe(() => {
       this.form.get('call_number_value')?.updateValueAndValidity();
     });
+  }
+
+  /**
+   * Liste des localisations correspondant au type de localisation actuellement sélectionné
+   * dans le formulaire (`locationType`), pour alimenter le sélecteur `location`.
+   *
+   * @memberof HoldingFormComponent
+   * @returns {Location[]} Les localisations dont le code correspond au type sélectionné.
+   */
+  filteredLocations(): Location[] {
+    const type = this.form?.get('locationType')?.value;
+    const definition = this.locationTypes.find(t => t.value === type);
+    if (!definition) return [];
+
+    return this.locations.filter(loc => loc.code.includes(definition.codeSuffix));
   }
 
   
@@ -140,12 +183,15 @@ export class HoldingFormComponent {
    *      attendue de la localisation.
    *    - Si la première lettre de la cote ne correspond pas au préfixe de localisation, renvoie
    *      `{ callNumberLocationMismatch: true }`.
-   * 5. Si aucune erreur n'est détectée, renvoie `null`.
+   * 5. Vérifie la cohérence de la cote avec le type de localisation choisi (`locationType`) :
+   *    - Si le type de cote détecté (ex. lot, corpus, grand format...) n'attend pas le type de
+   *      localisation actuellement sélectionné, renvoie `{ callNumberLocationTypeMismatch: true }`.
+   * 6. Si aucune erreur n'est détectée, renvoie `null`.
    *
    * @private
    * @memberof MainComponent
    * @param {AbstractControl} control Le contrôle de formulaire contenant la cote à valider.
-   * @returns {null | { invalidCallNumber?: true; callNumberLocationMismatch?: true }}
+   * @returns {null | { invalidCallNumber?: true; callNumberLocationMismatch?: true; callNumberLocationTypeMismatch?: true }}
    *   `null` si la cote est valide, ou un objet indiquant le type d'erreur détecté.
    */
   private callNumberValidator = (control: AbstractControl) => {
@@ -157,15 +203,16 @@ export class HoldingFormComponent {
     if (!parent) return null; // pas de valeur dans le formulaire : on s'arrête
 
     const locationValue = parent.get('location')?.value?.toString().trim();
-    if (!locationValue) return null; 
-    
+    if (!locationValue) return null;
+
     const locationPrefixMatch = locationValue.match(/^([A-H])-./i); // capture la lettre initiale
 
     // Si la localisation n'est pas définitive, on ne fait pas de contrôle de cohérence
     if (locationPrefixMatch) {
       // Premier contrôle : format de la cote
+      let extract;
       try {
-        analyzeCallNumber(value);
+        extract = analyzeCallNumber(value);
       } catch (e) {
         return { invalidCallNumber: true };
       }
@@ -175,6 +222,15 @@ export class HoldingFormComponent {
       const callNumberFirstLetter = value.charAt(0).toUpperCase();
       if (callNumberFirstLetter !== expectedPrefix) {
         return { callNumberLocationMismatch: true };
+      }
+
+      // Troisième contrôle : cohérence de la cote avec le type de localisation choisi
+      const locationType = parent.get('locationType')?.value;
+      if (locationType) {
+        const expectedLocationType = locationTypeForCallNumberType(extract.typeValue);
+        if (expectedLocationType && expectedLocationType !== locationType) {
+          return { callNumberLocationTypeMismatch: true };
+        }
       }
     }
 
@@ -191,10 +247,12 @@ export class HoldingFormComponent {
    *    un code de lot ou de corpus.
    * 4. Si l'analyse échoue (format invalide), renvoie `null` : la validation de forme est
    *    considérée comme suffisante, inutile d'interroger Plac.
-   * 5. Si l'analyse réussit, effectue un appel réseau vers `PlacService.get_by_code` pour
+   * 5. Si le type détecté n'est ni un lot ni un corpus, renvoie `null` : seuls les lots et
+   *    les corpus sont vérifiés dans Plac pour le moment.
+   * 6. Si l'analyse réussit, effectue un appel réseau vers `PlacService.get_by_code` pour
    *    vérifier la validité de la cote.
-   * 6. Si la cote est valide dans Plac, renvoie `null` (pas d'erreur).
-   * 7. Si la cote est invalide dans Plac ou qu'une erreur survient lors de l'appel réseau,
+   * 7. Si la cote est valide dans Plac, renvoie `null` (pas d'erreur).
+   * 8. Si la cote est invalide dans Plac ou qu'une erreur survient lors de l'appel réseau,
    *    renvoie un objet d'erreur `{ callNumberInvalidInPlac: { message, extract } }` 
    *    contenant un message et les informations extraites de la cote.
    *
@@ -217,8 +275,13 @@ export class HoldingFormComponent {
       return of(null);
     }
 
+    // Seuls les lots et les corpus sont vérifiés dans Plac pour le moment
+    if (!isPlacCheckable(extract)) {
+      return of(null);
+    }
+
     // Appel réseau → validateur asynchrone
-    return this.placService.get_by_code(extract.mainPart, extract.typeValue).pipe(
+    return this.placService.get_by_code(extract.mainPart, extract.family).pipe(
       map(() => null), // OK 
       catchError((error: HttpErrorResponse) => {
         if (error.status === 0) {

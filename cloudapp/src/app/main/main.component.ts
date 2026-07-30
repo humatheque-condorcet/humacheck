@@ -3,11 +3,12 @@ import { AlertService, CloudAppEventsService, EntityType, PageInfo, RestErrorRes
 import { BehaviorSubject, forkJoin, Observable, of, Subscription } from 'rxjs';
 import { finalize, switchMap, map, catchError, take, tap  } from 'rxjs/operators';
 import { FormGroup, FormBuilder, Validators, AbstractControl } from '@angular/forms';
-import { analyzeCallNumber } from '../utils/analyzeCallNumber';
+import { analyzeCallNumber, isPlacCheckable } from '../utils/analyzeCallNumber';
 import { extractRawSubfieldC, extractRawSubfieldH } from '../utils/extractSubfield';
 import { Bib } from '../models/bib';
 import { Holding } from '../models/holding';
 import { Location } from '../models/location';
+import { LOCATION_TYPES } from '../models/location-type';
 import { Resource } from '../models/resource';
 import { PlacService } from '../services/plac.service';
 import { BibsService } from '../services/bibs.service';
@@ -58,7 +59,7 @@ export class MainComponent implements OnInit, OnDestroy {
    */
   holdings$ = this.holdingsSubject.asObservable();
 
-  allHoldingsResults: { holding: Holding; result: Resource | null; error: any | null }[] | null = null;
+  allHoldingsResults: { holding: Holding; result: Resource | null; error: any | null; skipped?: boolean }[] | null = null;
 
   constructor(
     private fb: FormBuilder,
@@ -229,10 +230,12 @@ export class MainComponent implements OnInit, OnDestroy {
    *  2. Active le spinner (`this.loading = true`) et réinitialise `this.foundResource`.
    *  3. Vérifie le format de la cote avec `analyzeCallNumber`.
    *     - Si le format est invalide, arrête le processus et affiche une erreur.
-   *  4. Interroge `PlacService.get_by_code` avec le préfixe et le type de la cote.
-   *  5. À la réussite, affiche un message de succès et stocke le résultat dans `this.foundResource`.
-   *  6. En cas d'échec de l'appel réseau, affiche un message d'erreur et log l'erreur.
-   *  7. Le spinner est toujours désactivé après l'appel grâce à `finalize`.
+   *  4. Si le type de cote détecté n'est ni un lot ni un corpus, affiche un message d'information
+   *     et s'arrête : seuls les lots et les corpus sont vérifiés dans Plac pour le moment.
+   *  5. Interroge `PlacService.get_by_code` avec le préfixe et la famille de la cote.
+   *  6. À la réussite, affiche un message de succès et stocke le résultat dans `this.foundResource`.
+   *  7. En cas d'échec de l'appel réseau, affiche un message d'erreur et log l'erreur.
+   *  8. Le spinner est toujours désactivé après l'appel grâce à `finalize`.
    *
    * @param {Holding | null} holding La holding à vérifier.
    * @memberof MainComponent
@@ -248,15 +251,23 @@ export class MainComponent implements OnInit, OnDestroy {
     this.foundResource = null;
 
     // Vérification du format de la cote
+    let extract;
     try {
-      analyzeCallNumber(holding.call_number_value);
+      extract = analyzeCallNumber(holding.call_number_value);
     } catch (error: any) {
       this.loading = false;
       this.alert.error(error.message, { autoClose: true, delay: 7000 });
       return;
     }
 
-    this.placService.get_by_code(holding.call_number_prefix, holding.call_number_type).pipe(
+    // Seuls les lots et les corpus sont vérifiés dans Plac pour le moment
+    if (!isPlacCheckable(extract)) {
+      this.loading = false;
+      this.alert.info(`Les cotes de type "${extract.typeValue}" ne sont pas vérifiées dans Plac pour le moment.`, { autoClose: true, delay: 7000 });
+      return;
+    }
+
+    this.placService.get_by_code(extract.mainPart, extract.family).pipe(
       finalize(() => this.loading = false),
       catchError((e: RestErrorResponse) => {
         const msg = e.status === 0
@@ -271,8 +282,8 @@ export class MainComponent implements OnInit, OnDestroy {
       })
     ).subscribe(result => {
       if (result) {
-        this.alert.success(`Le ${holding.call_number_type} ${holding.call_number_prefix} est valide dans Plac !`);
-        this.foundResource = { ...result, type: holding.call_number_type };
+        this.alert.success(`Le ${extract!.typeValue} ${extract!.mainPart} est valide dans Plac !`);
+        this.foundResource = { ...result, type: extract!.typeValue };
       }
     });
   }
@@ -288,6 +299,8 @@ export class MainComponent implements OnInit, OnDestroy {
    *  4. Utilise `forkJoin` pour attendre que toutes les vérifications soient terminées.
    *  5. Une fois terminé (`finalize`), désactive le spinner de chargement.
    *  6. Parcourt les résultats et affiche dans la console :
+   *      - un message d'information pour chaque holding dont le type n'est pas vérifié dans Plac
+   *        (tout ce qui n'est ni un lot ni un corpus),
    *      - un message de validation pour chaque holding valide,
    *      - un avertissement pour chaque holding invalide.
    *  7. Stocke les résultats dans `this.allHoldingsResults` pour affichage éventuel dans le template.
@@ -310,7 +323,9 @@ export class MainComponent implements OnInit, OnDestroy {
     .pipe(finalize(() => this.loading = false))
     .subscribe(results => {
         results.forEach(r => {
-          if (r.result) {
+          if (r.skipped) {
+            console.log(`Holding ${r.holding.call_number_value} : type non vérifié dans Plac`);
+          } else if (r.result) {
             console.log(`Holding ${r.holding.call_number_value} valide dans Plac`);
           } else {
             console.warn(`Holding ${r.holding.call_number_value} invalide`, r.error);
@@ -333,17 +348,22 @@ export class MainComponent implements OnInit, OnDestroy {
    * tente de déterminer si elle correspond à un code de lot ou de corpus,
    * puis interroge le service Plac pour vérifier la validité.
    *
+   * Seuls les lots et les corpus sont vérifiés dans Plac pour le moment : pour les autres
+   * types de cotes reconnus (grand format, carte, brochure, tiré à part, média, microforme,
+   * périodique...), la vérification est marquée comme `skipped` sans appel réseau.
+   *
    * @private
    * @method checkHoldingInPlac
    * @memberof MainComponent
    * @param holding {Holding} La holding à vérifier.
-   * @returns {Observable<{ holding: Holding, result: Resource | null, error: any | null }>} 
+   * @returns {Observable<{ holding: Holding, result: Resource | null, error: any | null, skipped?: boolean }>}
    *   Un Observable qui émet un objet contenant :
    *   - `holding` : la holding analysée
    *   - `result` : l'objet Resource retourné par Plac si valide, sinon `null`
    *   - `error` : `null` si pas d'erreur, ou un message / objet d'erreur si la vérification a échoué
+   *   - `skipped` : `true` si le type de cote n'est pas vérifié dans Plac (ni lot, ni corpus)
    */
-  private checkHoldingInPlac(holding: Holding): Observable<{ holding: Holding, result: Resource | null, error: any | null }> {
+  private checkHoldingInPlac(holding: Holding): Observable<{ holding: Holding, result: Resource | null, error: any | null, skipped?: boolean }> {
     const value = holding.call_number_value;
     if (!value) return of({ holding, result: null, error: 'Valeur manquante' });
 
@@ -353,7 +373,13 @@ export class MainComponent implements OnInit, OnDestroy {
     } catch {
       return of({ holding, result: null, error: 'Format invalide' });
     }
-    return this.placService.get_by_code(extract.mainPart, extract.typeValue).pipe(
+
+    // Seuls les lots et les corpus sont vérifiés dans Plac pour le moment
+    if (!isPlacCheckable(extract)) {
+      return of({ holding, result: null, error: null, skipped: true });
+    }
+
+    return this.placService.get_by_code(extract.mainPart, extract.family).pipe(
       map((res: Resource) => ({ holding, result: res, error: null })),
       catchError((err: any) => {
         let errorMessage: string;
@@ -459,7 +485,9 @@ export class MainComponent implements OnInit, OnDestroy {
    * Cette méthode :
    *  1. Positionne le flag `loadingLocations` à `true`.
    *  2. Appelle `bibsService.getLocations()` pour récupérer toutes les localisations.
-   *  3. Filtre les localisations pour ne conserver que celles de type `'OPEN'`.
+   *  3. Filtre les localisations pour ne conserver que celles de type `'OPEN'` dont le code
+   *     correspond à l'un des types de localisation connus (`LOCATION_TYPES` : monographies,
+   *     grand format, cartes, boîtes, médias, microformes, périodiques).
    *  4. Transforme chaque localisation en objet contenant `code` et `name`.
    *  5. Met à jour la propriété `locations` du composant.
    *  6. Positionne `loadingLocations` à `false` une fois le chargement terminé.
@@ -476,11 +504,12 @@ export class MainComponent implements OnInit, OnDestroy {
     this.loadingLocations = true;
     this.bibsService.getLocations().subscribe({
       next: res => {
+        const knownSuffixes = LOCATION_TYPES.map(t => t.codeSuffix);
         this.locations = res.location
          .filter((loc: any) =>
             loc.type?.value === 'OPEN' &&
             loc.code &&
-            loc.code.includes('MONOGRAP')
+            knownSuffixes.some(suffix => loc.code.includes(suffix))
           )
         .map( (loc: Location) => ({ code: loc.code, name: loc.name }));
         this.loadingLocations = false;

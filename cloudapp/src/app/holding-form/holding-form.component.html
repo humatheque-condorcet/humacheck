@@ -2,17 +2,28 @@
   <form [formGroup]="form" (ngSubmit)="submit()">
     <mat-card-header>
       <mat-card-title>Modification de la holding</mat-card-title>
-      <mat-card-subtitle style="color: red;">
-        Attention : ce formulaire ne peut travailler que sur les locations monographies
-      </mat-card-subtitle>
     </mat-card-header>
     <mat-card-content>
       <div class="form-field">
+        <!-- Type de localisation -->
+        <mat-form-field appearance="fill" class="full-width">
+          <mat-label>Type de localisation</mat-label>
+          <mat-select formControlName="locationType" [disabled]="loadingLocations">
+            <mat-option *ngFor="let type of locationTypes" [value]="type.value">
+              {{ type.label }}
+            </mat-option>
+          </mat-select>
+          <mat-progress-spinner *ngIf="loadingLocations" mode="indeterminate" diameter="24"></mat-progress-spinner>
+          <mat-error *ngIf="form.get('locationType')?.hasError('required')">
+            Le type de localisation est obligatoire.
+          </mat-error>
+        </mat-form-field>
+
         <!-- Localisation -->
         <mat-form-field appearance="fill" class="full-width">
           <mat-label>Localisation (852$c)</mat-label>
-          <mat-select formControlName="location" [disabled]="loadingLocations">
-            <mat-option *ngFor="let loc of locations" [value]="loc.code">
+          <mat-select formControlName="location" [disabled]="loadingLocations || !form.get('locationType')?.value">
+            <mat-option *ngFor="let loc of filteredLocations()" [value]="loc.code">
               {{ loc.name }} ({{ loc.code }})
             </mat-option>
           </mat-select>
@@ -34,6 +45,9 @@
           </div>
           <div *ngIf="form.get('call_number_value')?.hasError('callNumberLocationMismatch')">
             Cote invalide : incohérence entre la localisation et la cote.
+          </div>
+          <div *ngIf="form.get('call_number_value')?.hasError('callNumberLocationTypeMismatch')">
+            Cote invalide : le type de cote ne correspond pas au type de localisation sélectionné.
           </div>
           <div *ngIf="form.get('call_number_value')?.errors?.['callNumberInvalidInPlac'] as err">
             Cote invalide dans Plac : le {{ err.extract.typeValue }} {{ err.extract.mainPart }} n'existe pas dans Plac
