@@ -48,5 +48,10 @@
     "karma-jasmine-html-reporter": "2.1.0",
     "postcss": "8.4.49",
     "typescript": "5.5.4"
+  },
+  "overrides": {
+    "tar": "^7.5.22",
+    "shell-quote": "^1.10.0",
+    "websocket-driver": "^0.7.5"
   }
 }
