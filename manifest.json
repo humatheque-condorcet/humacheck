@@ -20,7 +20,7 @@
    },
    "contentSecurity": {
       "connectSrc": [
-         "https://cc-plac-preprod.campus-condorcet.fr"
+         "https://cc-plac-prod.campus-condorcet.fr"
       ]
    }
 }

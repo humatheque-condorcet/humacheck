@@ -46,7 +46,7 @@ eca start
 
 Cette commande installe les dépendances si nécessaire, compile l'application et ouvre un navigateur pointant vers votre environnement Alma sandbox, dans lequel Humacheck apparaît comme une Cloud App locale (à activer depuis le panneau Cloud Apps si ce n'est pas déjà fait). Pour la voir fonctionner, ouvrez un écran affichant une ou plusieurs holdings (liste de holdings d'une notice, ou éditeur de métadonnées sur une holding).
 
-L'URL de l'API Plac interrogée par l'application se configure séparément, dans `cloudapp/src/app/environment.ts` (`placURL`) — actuellement l'environnement de préproduction `https://cc-plac-preprod.campus-condorcet.fr/api/v1`.
+L'URL de l'API Plac interrogée par l'application se configure séparément, dans `cloudapp/src/app/environment.ts` (`placURL`) — actuellement l'environnement de production `https://cc-plac-prod.campus-condorcet.fr/api/v1`.
 
 ## Commandes `eca` utiles
 
