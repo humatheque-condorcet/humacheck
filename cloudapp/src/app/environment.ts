@@ -4,5 +4,5 @@
  * THIS IS NOT THE PLACE TO WRITE SENSITIVE VALUES ABOUT YOUR SYSTEM.
  */
 export const environment = {
-  placURL: "https://cc-plac-preprod.campus-condorcet.fr/api/v1" // Plac's API URL
+  placURL: "https://cc-plac-prod.campus-condorcet.fr/api/v1" // Plac's API URL
 } 
