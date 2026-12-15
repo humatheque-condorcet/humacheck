@@ -58,7 +58,7 @@ L'URL de l'API Plac interrogée par l'application se configure séparément, dan
 | `eca extract-labels` | Extrait les libellés à traduire dans les fichiers `i18n/*.json` |
 | `eca build` | Génère le build de production (dossier `build/`) |
 | `eca test` | Compile et lance les tests (Karma/Jasmine) |
-| `eca version` | Affiche la version du CLI installée |
+| `eca version` | Affiche la version du CLI installée | 
 
 ## Workflow de développement recommandé
 
